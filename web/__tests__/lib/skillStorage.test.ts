@@ -3,6 +3,7 @@ import {
   buildTarArchive,
   buildZipArchive,
   computeTreeHash,
+  getValidStoredTreeHash,
   ingestTarArchive,
   normalizeSkillTreeFiles,
   prepareSkillTree,
@@ -58,6 +59,15 @@ function readZipLocalEntries(archive: Buffer) {
 }
 
 describe("skillStorage", () => {
+  describe("getValidStoredTreeHash", () => {
+    it("preserves only documented lowercase SHA-256 tree hashes", () => {
+      expect(getValidStoredTreeHash("a".repeat(64))).toBe("a".repeat(64));
+      expect(getValidStoredTreeHash(null)).toBeNull();
+      expect(getValidStoredTreeHash("A".repeat(64))).toBeNull();
+      expect(getValidStoredTreeHash("abc\r\nX-Evil: injected")).toBeNull();
+    });
+  });
+
   it("computes deterministic tree hashes independent of input order", () => {
     const a = prepareSkillTree([
       { path: "references/info.txt", content: "reference" },
