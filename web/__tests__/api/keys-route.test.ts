@@ -275,6 +275,10 @@ describe("POST /api/keys", () => {
   it.each([
     ["literal null", "null"],
     ["malformed", "{"],
+    ["array", "[]"],
+    ["string scalar", '"string"'],
+    ["number scalar", "42"],
+    ["boolean scalar", "true"],
   ])(
     "rejects a %s JSON body as a missing auth payload",
     async (_kind, body) => {
@@ -522,6 +526,10 @@ describe("DELETE /api/keys", () => {
   it.each([
     ["literal null", "null"],
     ["malformed", "{"],
+    ["array", "[]"],
+    ["string scalar", '"string"'],
+    ["number scalar", "42"],
+    ["boolean scalar", "true"],
   ])(
     "rejects a %s JSON body as missing required fields",
     async (_kind, body) => {
