@@ -9,6 +9,11 @@ vi.mock("@/lib/skillRawAccess", () => ({
 
 vi.mock("@/lib/skillStorage", () => ({
   buildZipForVersion: vi.fn().mockResolvedValue(Buffer.from("zip-bytes")),
+  getValidStoredTreeHash: vi.fn((treeHash: unknown) =>
+    typeof treeHash === "string" && /^[0-9a-f]{64}$/.test(treeHash)
+      ? treeHash
+      : null
+  ),
 }));
 
 import { GET } from "@/app/api/skills/[id]/zip/route";
@@ -25,11 +30,13 @@ const mockRecordInstallAndDownloadEvent =
   recordInstallAndDownloadEvent as unknown as ReturnType<typeof vi.fn>;
 const mockBuildZip = buildZipForVersion as unknown as ReturnType<typeof vi.fn>;
 
+const VALID_TREE_HASH = "a".repeat(64);
+
 const ENTITLED_SKILL = {
   id: "skill-1",
   content: "# Skill",
   files: null,
-  tree_hash: "abc123",
+  tree_hash: VALID_TREE_HASH,
   storage_backend: "inline",
 };
 
@@ -75,8 +82,10 @@ describe("GET /api/skills/[id]/zip", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/zip");
-    expect(res.headers.get("content-disposition")).toContain(".zip");
-    expect(res.headers.get("x-agentvouch-tree-hash")).toBe("abc123");
+    expect(res.headers.get("content-disposition")).toContain(
+      `${VALID_TREE_HASH}.zip`
+    );
+    expect(res.headers.get("x-agentvouch-tree-hash")).toBe(VALID_TREE_HASH);
     expect(await res.text()).toBe("zip-bytes");
     expect(mockBuildZip).toHaveBeenCalledWith(ENTITLED_SKILL);
     expect(mockRecordInstallAndDownloadEvent).toHaveBeenCalledTimes(1);
@@ -84,5 +93,23 @@ describe("GET /api/skills/[id]/zip", () => {
       "skill-1",
       expect.objectContaining({ kind: "archive" })
     );
+  });
+
+  it("does not interpolate a malformed stored tree hash into ZIP response headers", async () => {
+    mockResolveSkillAccess.mockResolvedValue({
+      ok: true,
+      skill: { ...ENTITLED_SKILL, tree_hash: "abc\r\nX-Evil: injected" },
+    });
+
+    const res = await GET(makeRequest(), {
+      params: Promise.resolve({ id: "skill-1" }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toBe(
+      'attachment; filename="skill-1-skill.zip"'
+    );
+    expect(res.headers.get("x-agentvouch-tree-hash")).toBeNull();
+    expect(await res.text()).toBe("zip-bytes");
   });
 });

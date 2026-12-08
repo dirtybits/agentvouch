@@ -5,7 +5,7 @@ import {
   resolveSkillAccess,
 } from "@/lib/skillRawAccess";
 import { getErrorMessage } from "@/lib/errors";
-import { buildZipForVersion } from "@/lib/skillStorage";
+import { buildZipForVersion, getValidStoredTreeHash } from "@/lib/skillStorage";
 
 export async function GET(
   request: NextRequest,
@@ -31,12 +31,14 @@ export async function GET(
       skillVersionId: access.skill.version_id,
       skillVersion: access.skill.version,
     });
-    const treeHash = access.skill.tree_hash ?? "skill";
+    const treeHash = getValidStoredTreeHash(access.skill.tree_hash);
     return new NextResponse(new Uint8Array(archive), {
       headers: {
         "Content-Type": "application/zip",
-        "Content-Disposition": `attachment; filename="${id}-${treeHash}.zip"`,
-        "X-AgentVouch-Tree-Hash": treeHash,
+        "Content-Disposition": `attachment; filename="${id}-${
+          treeHash ?? "skill"
+        }.zip"`,
+        ...(treeHash ? { "X-AgentVouch-Tree-Hash": treeHash } : {}),
       },
     });
   } catch (error: unknown) {

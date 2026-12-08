@@ -4,7 +4,10 @@ import {
   recordInstallAndDownloadEvent,
   resolveSkillAccess,
 } from "@/lib/skillRawAccess";
-import { buildArchiveForVersion } from "@/lib/skillStorage";
+import {
+  buildArchiveForVersion,
+  getValidStoredTreeHash,
+} from "@/lib/skillStorage";
 import { getErrorMessage } from "@/lib/errors";
 
 export async function GET(
@@ -31,12 +34,14 @@ export async function GET(
       skillVersionId: access.skill.version_id,
       skillVersion: access.skill.version,
     });
-    const treeHash = access.skill.tree_hash ?? "skill";
+    const treeHash = getValidStoredTreeHash(access.skill.tree_hash);
     return new NextResponse(new Uint8Array(archive), {
       headers: {
         "Content-Type": "application/x-tar",
-        "Content-Disposition": `attachment; filename="${id}-${treeHash}.tar"`,
-        "X-AgentVouch-Tree-Hash": treeHash,
+        "Content-Disposition": `attachment; filename="${id}-${
+          treeHash ?? "skill"
+        }.tar"`,
+        ...(treeHash ? { "X-AgentVouch-Tree-Hash": treeHash } : {}),
       },
     });
   } catch (error: unknown) {
