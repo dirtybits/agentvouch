@@ -12,8 +12,8 @@ todos:
     content: Add focused ZIP and TAR tests for malformed stored tree hashes and valid hash preservation — completed (3 files, 23 tests) 2026-12-08
     status: completed
   - id: verify-archive-hardening
-    content: Run targeted route tests, formatting, lint, typecheck, full web tests, webpack build, and diff checks
-    status: in_progress
+    content: Run targeted route tests, formatting, lint, typecheck, full web tests, webpack build, and diff checks — completed 2026-12-08; local build lacked DATABASE_URL but the PR Vercel deployment passed
+    status: completed
 isProject: false
 ---
 
@@ -55,4 +55,4 @@ Merge as a normal focused web PR. No schema, protocol, or deployment change is r
 Revert the single PR if it causes an unexpected download-header compatibility problem. Stored versions and archive bytes are untouched.
 
 ## Blockers
-- 2026-12-08: `next build --webpack` compiled and completed TypeScript, then failed while prerendering `/sitemap.xml` because this checkout has no `web/.env.local` / `DATABASE_URL`. This is an environment prerequisite, not a route-test failure; the verification todo remains in progress until a database-configured build runs.
+- 2026-12-08: The local webpack build compiled and completed TypeScript but could not prerender `/sitemap.xml` without `web/.env.local` / `DATABASE_URL`. The pull request's configured Vercel deployment passed, so this does not block the focused change; a database-configured local build remains unverified.
