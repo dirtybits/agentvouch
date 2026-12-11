@@ -128,6 +128,29 @@ describe("GET /api/dashboard/purchases", () => {
     expect(mockSend).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["an explicit EVM chain context", "buyerChainContext=eip155:84532"],
+    ["an EVM-shaped buyer without a chain context", ""],
+  ])(
+    "returns no Solana purchases for %s without querying the Solana RPC",
+    async (_caseName, query) => {
+      const res = await GET(
+        makeRequest("0x1111111111111111111111111111111111111111", query)
+      );
+
+      expect(res.status).toBe(200);
+      await expect(res.json()).resolves.toEqual({
+        purchases: [],
+        listings: [],
+      });
+      expect(res.headers.get("Cache-Control")).toBe(
+        "private, no-store, max-age=0"
+      );
+      expect(mockSend).not.toHaveBeenCalled();
+      expect(mockFetchAllMaybeSkillListing).not.toHaveBeenCalled();
+    }
+  );
+
   it("returns purchases and related listings with private no-store caching", async () => {
     const res = await GET(
       makeRequest("Buyer111111111111111111111111111111111111111")
