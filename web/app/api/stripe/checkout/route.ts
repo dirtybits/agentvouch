@@ -90,7 +90,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const skillId = body.skillId?.trim();
+  const skillId =
+    typeof body.skillId === "string" ? body.skillId.trim() : undefined;
   if (!skillId) {
     return NextResponse.json({ error: "skillId is required" }, { status: 400 });
   }
