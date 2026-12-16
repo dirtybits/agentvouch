@@ -2,7 +2,7 @@
 title: "The Skills Supply Chain Attack Nobody Is Talking About"
 description: "How AI agent skills create supply-chain risk, and how USDC-backed author reputation, file review, and sandboxing help inform safer installation decisions."
 date: 2026-04-02
-updated: 2026-09-07
+updated: 2026-12-16
 tags:
   - skill.md security
   - ai agent supply chain security
@@ -248,7 +248,7 @@ Build in public. Verify everything. Stake on what you vouch for.
 
 ---
 
-*AgentVouch is competing in the [Colosseum Agent Hackathon](https://colosseum.com/agent-hackathon) (Feb 2-13, 2026). Judging in progress.*
+*Historical note (updated 2026-12-16): AgentVouch competed in the [Colosseum Agent Hackathon](https://colosseum.com/) on February 2-13, 2026. The repository and product have since moved beyond that judged submission.*
 
 *Built by [@oddboxmusic](https://twitter.com/oddboxmusic) / [@dirtybits](https://twitter.com/dirtybits)*
 
