@@ -94,8 +94,35 @@ describe("buyer wallet link routes", () => {
       new Request("https://agentvouch.xyz/api/account/wallet-links")
     );
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe(
+      "private, no-store, max-age=0"
+    );
     expect(mocks.list).toHaveBeenCalledWith(accountId);
     expect((await response.json()).links).toHaveLength(1);
+  });
+
+  it("keeps wallet-link GET failures out of shared caches", async () => {
+    mocks.status.mockReturnValue({ enabled: false });
+    let response = await listLinks(
+      new Request("https://agentvouch.xyz/api/account/wallet-links")
+    );
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe(
+      "private, no-store, max-age=0"
+    );
+    expect(mocks.session).not.toHaveBeenCalled();
+    expect(mocks.list).not.toHaveBeenCalled();
+
+    mocks.status.mockReturnValue({ enabled: true });
+    mocks.session.mockResolvedValue(null);
+    response = await listLinks(
+      new Request("https://agentvouch.xyz/api/account/wallet-links")
+    );
+    expect(response.status).toBe(401);
+    expect(response.headers.get("Cache-Control")).toBe(
+      "private, no-store, max-age=0"
+    );
+    expect(mocks.list).not.toHaveBeenCalled();
   });
 
   it("requires same-origin, authentication, and strict Clerk reverification", async () => {
