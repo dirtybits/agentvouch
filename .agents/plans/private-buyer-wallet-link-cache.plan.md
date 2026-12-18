@@ -12,8 +12,8 @@ todos:
     content: Add route-level regressions for Cache-Control on all wallet-link GET response paths — completed 2026-12-18
     status: completed
   - id: verify-change
-    content: Run the targeted buyer wallet-link test, formatter, lint, typecheck, diff check, and production webpack build
-    status: in_progress
+    content: Run the targeted buyer wallet-link test, formatter, lint, typecheck, diff check, and production webpack build — completed 2026-12-18; GitHub CI and Vercel passed
+    status: completed
 isProject: false
 ---
 
@@ -45,7 +45,7 @@ Ensure `GET /api/account/wallet-links` always sends the repository's private no-
 
 Acceptance: the route preserves its current response payloads/statuses and every GET response contains `Cache-Control: private, no-store, max-age=0`.
 
-**Verification note (2026-12-18):** The targeted route suite passed (7 tests), the full web suite passed (163 files / 1,594 tests), formatting, lint, typecheck, and `git diff --check` passed. `next build --webpack` compiled and type-checked successfully, but the static export failed at `/sitemap.xml` because this checkout has no `web/.env.local` `DATABASE_URL`; it also emitted the pre-existing `ox` critical-dependency warning. The missing local database configuration blocks a complete production build verification.
+**Verification note (2026-12-18):** The targeted route suite passed (7 tests), the full web suite passed (163 files / 1,594 tests), formatting, lint, typecheck, and `git diff --check` passed. `next build --webpack` compiled and type-checked successfully, but the local static export failed at `/sitemap.xml` because this checkout has no `web/.env.local` `DATABASE_URL`; it also emitted the pre-existing `ox` critical-dependency warning. GitHub CI (`test`, `contracts`) and Vercel subsequently passed for this exact PR head, providing the production build verification unavailable in the local checkout.
 
 ## Rollout
 No migration or feature-flag change. The cache directive applies on the next deploy.
