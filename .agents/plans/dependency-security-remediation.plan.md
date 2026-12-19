@@ -1,16 +1,16 @@
 ---
 name: dependency-security-remediation
-overview: "Reduce actionable production dependency advisories with minimal compatible version updates, beginning with the directly declared Next.js and viem packages."
+overview: "Remove the direct production Next.js advisories with one compatible, reproducible web-framework update."
 todos:
   - id: classify-audit-findings
-    content: Reproduce the production audit, map each direct advisory to its workspace and runtime reachability, and select only compatible updates
-    status: pending
+    content: Reproduce the production audit, map each direct advisory to its workspace and runtime reachability, and select only compatible updates — verified 2026-12-19; Next.js 16.1.6 is a direct web dependency with a non-major remediation at 16.5.3
+    status: completed
   - id: update-safe-direct-dependencies
-    content: Update the approved direct production dependencies and regenerate only the required root npm lockfile entries
-    status: pending
+    content: Update the approved direct production dependency and regenerate only the required root npm lockfile entries — completed 2026-12-19; Next.js pinned to 16.5.3 while eslint-config-next remains at the repository's compatible 16.1.6 lockfile resolution
+    status: completed
   - id: verify-security-and-build
-    content: Re-run the production audit and the affected web quality gates, confirming both advisory reduction and application buildability
-    status: pending
+    content: Re-run the production audit and the affected web quality gates, confirming both advisory reduction and application buildability — verified 2026-12-19: audit reduced 81 to 77 findings and no longer reports next; format, lint, typecheck, 1,593 web tests, and CLI build pass; webpack compilation and TypeScript pass, but final prerender remains blocked by the absent DATABASE_URL at /sitemap.xml
+    status: in_progress
   - id: review-rollout-and-rollback
     content: Review the focused dependency diff, record residual advisories, and prepare a reversible deployment rollout
     status: pending
@@ -33,16 +33,15 @@ Reduce the current actionable npm audit exposure through the smallest compatible
 - `package-lock.json`: regenerate exclusively through npm for the selected dependency updates.
 - `.agents/plans/dependency-security-remediation.plan.md`: maintain execution status, audit counts, selected versions, and residual-risk notes.
 
-## Verified Gap (2026-09-07)
-- `npm audit --omit=dev --json` reported 58 advisories: 2 critical, 41 high, 13 moderate, and 2 low.
-- Direct affected declarations reported by that audit are `next` (`web/package.json`, currently `16.1.6`), `viem` (`web/package.json`, currently `^2.52.2`), `vercel` (`package.json`, currently `^50.25.6`), and `@coral-xyz/anchor` (`package.json`, currently `^0.32.1`).
-- npm reports a non-major `next` fix at `16.3.4`; it reports a fix is available for `viem`; `vercel` requires a major upgrade to `59.11.7`; and no automatic fix is available for `@coral-xyz/anchor`.
-- Open PRs #173 and #174 modify unrelated skill-route and operator-endpoint files. No open PR was found for this dependency remediation.
+## Verified Gap (2026-12-19)
+- Before this change, `npm audit --omit=dev --json` reported 81 production findings: 5 critical, 44 high, 26 moderate, and 6 low. Direct `next@16.1.6` carried multiple framework advisories, including critical image-optimization and remote-code-execution findings.
+- npm offered the compatible non-major `next@16.5.3` remediation. `eslint-config-next@16.1.6` has no peer dependency on `next`; retaining its locked `@next/eslint-plugin-next@16.1.6` avoids unrelated React Compiler lint-policy changes in this focused security update.
+- Other direct audited paths (`viem`, `vercel`, `@coral-xyz/anchor`, and x402 packages) remain out of scope; the Vercel fix is major and Anchor has no automatic npm remediation.
 
 ## Implementation Steps
-1. Run `npm ls next viem vercel @coral-xyz/anchor` and rerun `npm audit --omit=dev --json`, saving a concise before-count and the direct-advisory chains in the plan notes.
-2. Confirm whether the vulnerable `next` and `viem` versions are reachable by the deployed web application. Do not update `vercel` until a separate major-version compatibility decision is approved; do not force an Anchor update without an upstream-compatible release.
-3. Update only the approved direct web dependencies. Use npm to regenerate the root lockfile; do not use `npm audit fix --force`, add overrides without tracing consumers, or introduce a second lockfile.
+1. Run `npm ls next` and `npm audit --omit=dev --json`, saving concise before/after counts and the direct Next.js advisory chain in this plan.
+2. Confirm the vulnerable `next` version is the deployed web framework. Do not update `vercel`, `viem`, or Anchor without a separate compatibility decision.
+3. Update only `web/package.json`'s direct `next` dependency. Use npm 10 to regenerate the root lockfile; do not use `npm audit fix --force`, add overrides without tracing consumers, or introduce a second lockfile.
 4. Inspect `git diff -- package.json web/package.json package-lock.json` for unrelated lockfile churn. Revert unrelated metadata/platform changes before committing.
 5. Record exact before/after audit counts and the unresolved dependency paths in this plan. If a proposed update changes a framework/API contract or requires source changes, stop and split it into a new implementation plan.
 
@@ -61,7 +60,7 @@ git diff --check
 ```
 
 Acceptance criteria:
-- The selected direct advisory or advisories no longer appear in the production audit.
+- The selected direct Next.js advisory chain no longer appears in the production audit.
 - The lockfile contains only intentional dependency resolution changes.
 - Formatting, lint, typecheck, web tests, and the explicit webpack production build pass.
 - The PR states the residual Vercel/Anchor and transitive dependency risk precisely rather than claiming a clean audit.
@@ -76,3 +75,4 @@ Revert the dependency-only commit and redeploy the previously healthy Vercel bui
 - A remediation requiring a new dependency, a major framework/CLI upgrade, source compatibility edits, or a build-toolchain change requires explicit human approval under `AGENTS.md`.
 - Do not claim runtime remediation from dev-only or unused CLI dependency changes until deployed-path reachability is demonstrated.
 - `@coral-xyz/anchor` currently has no npm-provided automatic fix; track upstream remediation separately rather than forcing a substitute package.
+- The local webpack build completes compilation and TypeScript but cannot finish prerendering `/sitemap.xml` without a safe `DATABASE_URL`; do not use production database credentials for this validation.
