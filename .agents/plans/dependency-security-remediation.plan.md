@@ -9,8 +9,8 @@ todos:
     content: Update the approved direct production dependency and regenerate only the required root npm lockfile entries — completed 2026-12-19; Next.js pinned to 16.5.3 while eslint-config-next remains at the repository's compatible 16.1.6 lockfile resolution
     status: completed
   - id: verify-security-and-build
-    content: Re-run the production audit and the affected web quality gates, confirming both advisory reduction and application buildability — re-verified 2026-12-20: audit reduced 81 to 77 findings and no longer reports next; format, lint, typecheck, 1,593 web tests, and CLI build pass; webpack compilation and TypeScript pass, but final prerender remains blocked by the absent DATABASE_URL at /sitemap.xml
-    status: in_progress
+    content: Re-run the production audit and the affected web quality gates, confirming both advisory reduction and application buildability — completed 2026-12-20: audit reduced 81 to 77 findings and no longer reports next; format, lint, typecheck, 1,593 web tests, and CLI build pass; local webpack compilation and TypeScript pass but local prerender lacks DATABASE_URL, while the PR Vercel preview completed successfully
+    status: completed
   - id: review-rollout-and-rollback
     content: Review the focused dependency diff, record residual advisories, and prepare a reversible deployment rollout — completed 2026-12-20; diff is limited to this plan, web package declaration, and root npm lockfile; rollback is a single revert, while remaining 4 critical, 41 high, 26 moderate, and 6 low audit findings require separate compatibility decisions
     status: completed
@@ -81,4 +81,4 @@ Revert the dependency-only commit and redeploy the previously healthy Vercel bui
 - Re-ran `npm ci` with Node 24.10.0 and npm 11.6.1; its CLI postinstall build completed successfully.
 - `npm audit --omit=dev --json` now reports 77 production findings (4 critical, 41 high, 26 moderate, 6 low), and has no `next` entry. The resolved web framework is `next@16.5.3`.
 - `npm run format:check`, `npm run lint:web`, `npm run typecheck`, and the serialized web test suite passed (163 files, 1,593 tests). `git diff --check main...HEAD` passed.
-- `next build --webpack` compiled and completed TypeScript, but exited nonzero only while prerendering `/sitemap.xml` because this checkout has no `DATABASE_URL`; its existing `ox` critical-dependency warning also remains. The deployment-preview build is still required before promotion.
+- `next build --webpack` compiled and completed TypeScript, but exited nonzero only while prerendering `/sitemap.xml` because this checkout has no `DATABASE_URL`; its existing `ox` critical-dependency warning also remains. The PR Vercel preview completed successfully, providing the deployment-build gate before promotion.
