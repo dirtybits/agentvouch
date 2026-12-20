@@ -9,11 +9,11 @@ todos:
     content: Update the approved direct production dependency and regenerate only the required root npm lockfile entries — completed 2026-12-19; Next.js pinned to 16.5.3 while eslint-config-next remains at the repository's compatible 16.1.6 lockfile resolution
     status: completed
   - id: verify-security-and-build
-    content: Re-run the production audit and the affected web quality gates, confirming both advisory reduction and application buildability — verified 2026-12-19: audit reduced 81 to 77 findings and no longer reports next; format, lint, typecheck, 1,593 web tests, and CLI build pass; webpack compilation and TypeScript pass, but final prerender remains blocked by the absent DATABASE_URL at /sitemap.xml
+    content: Re-run the production audit and the affected web quality gates, confirming both advisory reduction and application buildability — re-verified 2026-12-20: audit reduced 81 to 77 findings and no longer reports next; format, lint, typecheck, 1,593 web tests, and CLI build pass; webpack compilation and TypeScript pass, but final prerender remains blocked by the absent DATABASE_URL at /sitemap.xml
     status: in_progress
   - id: review-rollout-and-rollback
-    content: Review the focused dependency diff, record residual advisories, and prepare a reversible deployment rollout
-    status: pending
+    content: Review the focused dependency diff, record residual advisories, and prepare a reversible deployment rollout — completed 2026-12-20; diff is limited to this plan, web package declaration, and root npm lockfile; rollback is a single revert, while remaining 4 critical, 41 high, 26 moderate, and 6 low audit findings require separate compatibility decisions
+    status: completed
 isProject: false
 ---
 
@@ -76,3 +76,9 @@ Revert the dependency-only commit and redeploy the previously healthy Vercel bui
 - Do not claim runtime remediation from dev-only or unused CLI dependency changes until deployed-path reachability is demonstrated.
 - `@coral-xyz/anchor` currently has no npm-provided automatic fix; track upstream remediation separately rather than forcing a substitute package.
 - The local webpack build completes compilation and TypeScript but cannot finish prerendering `/sitemap.xml` without a safe `DATABASE_URL`; do not use production database credentials for this validation.
+
+## Execution Note (verified 2026-12-20)
+- Re-ran `npm ci` with Node 24.10.0 and npm 11.6.1; its CLI postinstall build completed successfully.
+- `npm audit --omit=dev --json` now reports 77 production findings (4 critical, 41 high, 26 moderate, 6 low), and has no `next` entry. The resolved web framework is `next@16.5.3`.
+- `npm run format:check`, `npm run lint:web`, `npm run typecheck`, and the serialized web test suite passed (163 files, 1,593 tests). `git diff --check main...HEAD` passed.
+- `next build --webpack` compiled and completed TypeScript, but exited nonzero only while prerendering `/sitemap.xml` because this checkout has no `DATABASE_URL`; its existing `ox` critical-dependency warning also remains. The deployment-preview build is still required before promotion.
