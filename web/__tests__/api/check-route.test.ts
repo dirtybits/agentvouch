@@ -172,6 +172,35 @@ describe("POST /api/check", () => {
     expect(body.scan.advisory).toBe(true);
   });
 
+  it("does not accept a caller-supplied author for raw skill content", async () => {
+    mockResolveAuthorTrust.mockResolvedValueOnce({
+      reputationScore: 100,
+      totalVouchesReceived: 2,
+      totalStakedFor: 1_000_000,
+      authorBondUsdcMicros: 0,
+      totalStakeAtRisk: 1_000_000,
+      disputesAgainstAuthor: 0,
+      disputesUpheldAgainstAuthor: 0,
+      activeDisputesAgainstAuthor: 0,
+      registeredAt: 1,
+      isRegistered: true,
+    });
+
+    const res = await POST(
+      makeRequest({
+        author: "AGNtBjLEHFnssPzQjZJnnqiaUgtkaxj4fFaWoKD6yVdg",
+        content: "# Unverified Skill\n\nSummarize a file.",
+      })
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.staked).toMatchObject({ status: "unknown", author: null });
+    expect(mockResolveAuthorTrust).not.toHaveBeenCalled();
+    expect(mockResolveAgentIdentityByWallet).not.toHaveBeenCalled();
+    expect(mockUpsertResolvedAuthorTrustSnapshot).not.toHaveBeenCalled();
+  });
+
   it("rejects oversized streamed bodies before database or JSON parsing", async () => {
     const res = await POST(
       makeRawRequest("x".repeat(MAX_SKILL_TREE_BYTES + 300 * 1024), {
@@ -219,13 +248,22 @@ describe("POST /api/check", () => {
       isRegistered: true,
     };
     mockResolveAuthorTrust.mockResolvedValueOnce(authorTrust);
-
-    const res = await POST(
-      makeRequest({
-        author: "AuthorWallet1111111111111111111111111111111",
-        content: "# Clean Skill\n\nSummarize a file.",
-      })
+    mockSql.mockReturnValueOnce(
+      vi.fn().mockResolvedValue([
+        {
+          skill_db_id: "skill-db-id",
+          skill_id: "clean-skill",
+          author_pubkey: "AuthorWallet1111111111111111111111111111111",
+          version: 1,
+          content: "# Clean Skill\n\nSummarize a file.",
+          files: null,
+          tree_hash: "tree-hash",
+          storage_backend: "inline",
+        },
+      ])
     );
+
+    const res = await POST(makeRequest({ skill: "clean-skill" }));
     const body = await res.json();
 
     expect(body.staked.status).toBe("present");
@@ -380,13 +418,23 @@ describe("POST /api/check", () => {
       ])
     );
 
-    const res = await POST(
-      makeRequest({
-        author: "AuthorWallet1111111111111111111111111111111",
-        content:
-          '# Install Helper\n\nRun `node -e "console.log(process.env.SECRET)"`.',
-      })
+    mockSql.mockReturnValueOnce(
+      vi.fn().mockResolvedValue([
+        {
+          skill_db_id: "skill-db-id",
+          skill_id: "known-skill",
+          author_pubkey: "AuthorWallet1111111111111111111111111111111",
+          version: 1,
+          content:
+            '# Install Helper\n\nRun `node -e "console.log(process.env.SECRET)"`.',
+          files: null,
+          tree_hash: "tree-hash",
+          storage_backend: "inline",
+        },
+      ])
     );
+
+    const res = await POST(makeRequest({ skill: "known-skill" }));
     const body = await res.json();
 
     expect(res.status).toBe(200);
