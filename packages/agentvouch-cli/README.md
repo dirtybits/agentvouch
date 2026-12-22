@@ -78,14 +78,25 @@ agentvouch check ./SKILL.md --json
 # Check a registry skill by UUID or skill_id slug
 agentvouch check --skill calendar-agent
 
+# Require an untruncated model scan before accepting a backed author's result
+agentvouch check --skill "$SKILL_UUID" --require-scan --fail-on review --json
+
 # Block on "review" as well as "avoid"
 agentvouch check ./calendar-agent --fail-on review
 ```
 
-Exit codes: `0` the verdict is below `--fail-on` (default `avoid`), `1` input
-or request error, `2` the verdict meets `--fail-on`. An unknown verdict also
-gives `2`. The automated scan is advisory and can only lower trust. Only staked
-on-chain trust can give `allow`.
+Exit code `0` means the selected checks passed. Exit code `1` indicates an input
+or request error. Exit code `2` means the caller should stop the install.
+The default `--fail-on avoid` blocks `avoid` and unknown results. Add
+`--fail-on review` to require `allow`. A local path provides no author
+identity, so that stricter policy sends local skills to human review.
+
+The advisory scanner can return `review` or `avoid`. Only staked trust can
+give `allow`. By default, an author can retain `allow` if a scan is missing.
+`--require-scan` independently blocks missing, heuristic-only or truncated
+scans. It leaves the server's `recommended_action` unchanged. Check
+`blocked` and `scan_status` in JSON. A model result can still miss unsafe
+behavior or exclude unsupported file types.
 
 The verdict prints to stdout for exit codes `0` and `2`, so a hook can read
 `--json` output when an install is blocked. Errors (exit code `1`) print to
@@ -100,8 +111,12 @@ agentvouch check "$SKILL_DIR" --fail-on avoid || {
 }
 ```
 
-Text files only: the CLI sends each file as UTF-8, so the `tree_hash` of a
-skill that has binary assets can differ from the published hash.
+**Local checks upload file contents.** Stage only files you can share with
+the configured API. A directory check includes bundled `node_modules`, unlike
+publishing. A single-file check sends only that file. The command stops before
+upload on links, Git metadata, non-text files or input limits. A skill can have
+up to 200 files and 5 MiB in total, with a 256 KiB limit for `SKILL.md` and
+1 MiB per other file. Use `--hash` for a known tree without sending its files.
 
 ### Agents
 

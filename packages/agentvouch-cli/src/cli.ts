@@ -229,9 +229,16 @@ export function buildProgram(): Command {
       .description(
         "Pre-install trust check. Exits 2 when the verdict meets --fail-on."
       )
-      .argument("[path]", "Local SKILL.md file or skill folder to check")
+      .argument(
+        "[path]",
+        "File or folder to send to the API, including bundled dependencies"
+      )
       .option("--skill <id>", "Registry skill UUID or skill_id slug")
       .option("--hash <tree_hash>", "Known skill tree hash")
+      .option(
+        "--require-scan",
+        "Also block if the API lacks an untruncated model scan"
+      )
       .option(
         "--fail-on <level>",
         "Block on this verdict or worse: review, avoid, none",
@@ -241,7 +248,7 @@ export function buildProgram(): Command {
       .option("--json", "Print structured JSON output")
       .addHelpText(
         "after",
-        "\nExamples:\n  agentvouch check ./my-skill\n  agentvouch check ./SKILL.md --fail-on review\n  agentvouch check --skill calendar-agent --json\n\nExit codes:\n  0  verdict is below --fail-on\n  1  request or input error\n  2  verdict meets --fail-on (install should be blocked)\n\nThe automated scan is advisory. Only staked on-chain trust can return allow."
+        "\nExamples:\n  agentvouch check ./my-skill\n  agentvouch check ./SKILL.md --fail-on review\n  agentvouch check --skill calendar-agent --require-scan --json\n\nExit codes:\n  0  selected checks passed\n  1  request or input error\n  2  install blocked by the selected checks\n\nThe automated scan is advisory. Only staked on-chain trust can return allow."
       )
       .action(
         async (
@@ -251,6 +258,7 @@ export function buildProgram(): Command {
             skill?: string;
             hash?: string;
             failOn: CheckFailOn;
+            requireScan?: boolean;
             json?: boolean;
           }
         ) => {
@@ -264,6 +272,7 @@ export function buildProgram(): Command {
                   skill: options.skill,
                   hash: options.hash,
                   failOn: options.failOn,
+                  requireScan: options.requireScan,
                 }
               );
               // A blocked verdict is a result, not an error: print it to stdout

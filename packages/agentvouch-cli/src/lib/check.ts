@@ -1,6 +1,4 @@
-import { stat } from "node:fs/promises";
-import path from "node:path";
-import { collectSkillTreeFromPath } from "./archive.js";
+import { fileForScan, inspectSkill } from "./inspection.js";
 import { CliError } from "./errors.js";
 import type { AgentVouchApiClient, CheckRequestBody } from "./http.js";
 
@@ -73,27 +71,26 @@ export async function buildCheckRequest(
     return { body: { tree_hash: input.hash.trim() }, source: "tree_hash" };
   }
 
-  const absolute = path.resolve(input.target as string);
-  const fileStat = await stat(absolute).catch(() => null);
-  if (!fileStat) {
-    throw new CliError(
-      `No file or folder at "${input.target}". Use --skill <id> to check a registry skill.`
-    );
-  }
-
-  const files = await collectSkillTreeFromPath(
-    absolute,
-    fileStat.isDirectory()
-  );
+  const { files, isDirectory } = await inspectSkill(input.target as string);
   return {
-    body: {
-      files: files.map((file) => ({
-        path: file.path,
-        content: file.content.toString("utf8"),
-      })),
-    },
-    source: fileStat.isDirectory() ? "local-tree" : "local-file",
+    body: { files: files.map(fileForScan) },
+    source: isDirectory ? "local-tree" : "local-file",
   };
+}
+
+function scanStatus(scan: unknown) {
+  if (!scan || typeof scan !== "object") return "unavailable";
+  const result = scan as Record<string, unknown>;
+  if (result.truncated === true) return "truncated";
+  if (result.source === "heuristic_prefilter") return "heuristic";
+  if (
+    result.source === "model" &&
+    result.generated_by_model === true &&
+    result.truncated === false &&
+    (result.verdict === "review" || result.verdict === "avoid")
+  )
+    return "model";
+  return "unavailable";
 }
 
 export interface CheckSkillResult {
@@ -101,6 +98,8 @@ export interface CheckSkillResult {
   recommended_action: string;
   tree_hash: string | null;
   blocked: boolean;
+  scan_status: ReturnType<typeof scanStatus>;
+  scan_required: boolean;
   fail_on: CheckFailOn;
   signals: Array<{ id: string; label: string; status: string; detail: string }>;
   disclaimer?: string;
@@ -108,15 +107,21 @@ export interface CheckSkillResult {
 
 export async function checkSkill(
   api: AgentVouchApiClient,
-  input: CheckTargetInput & { failOn: CheckFailOn }
+  input: CheckTargetInput & { failOn: CheckFailOn; requireScan?: boolean }
 ): Promise<CheckSkillResult> {
   const { body, source } = await buildCheckRequest(input);
   const response = await api.check(body);
+  const status = scanStatus(response.scan);
+  const scanRequired = input.requireScan === true;
   return {
     source,
     recommended_action: String(response.recommended_action ?? "unknown"),
     tree_hash: response.tree_hash ?? null,
-    blocked: shouldBlockInstall(response.recommended_action, input.failOn),
+    blocked:
+      shouldBlockInstall(response.recommended_action, input.failOn) ||
+      (scanRequired && status !== "model"),
+    scan_status: status,
+    scan_required: scanRequired,
     fail_on: input.failOn,
     signals: Array.isArray(response.signals) ? response.signals : [],
     disclaimer: response.disclaimer,
@@ -127,11 +132,14 @@ export function formatCheckResult(result: CheckSkillResult): string[] {
   return [
     ...(result.blocked
       ? [
-          `Install blocked: recommended_action is "${result.recommended_action}" (--fail-on ${result.fail_on}).`,
+          result.scan_required && result.scan_status !== "model"
+            ? `Install blocked: --require-scan requires an untruncated model scan (received ${result.scan_status}).`
+            : `Install blocked: recommended_action is "${result.recommended_action}" (--fail-on ${result.fail_on}).`,
         ]
       : []),
     `recommended_action: ${result.recommended_action}`,
     `source: ${result.source}`,
+    `scan_status: ${result.scan_status}`,
     ...(result.tree_hash ? [`tree_hash: ${result.tree_hash}`] : []),
     ...result.signals.map(
       (signal) => `[${signal.status}] ${signal.label}: ${signal.detail}`
