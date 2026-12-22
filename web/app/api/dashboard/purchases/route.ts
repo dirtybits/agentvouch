@@ -100,7 +100,10 @@ export async function GET(request: NextRequest) {
     if (!buyer || !isAddress(buyer)) {
       return NextResponse.json(
         { error: "buyer must be a valid Solana address" },
-        { status: 400 }
+        {
+          status: 400,
+          headers: { "Cache-Control": PRIVATE_NO_STORE_CACHE_CONTROL },
+        }
       );
     }
 

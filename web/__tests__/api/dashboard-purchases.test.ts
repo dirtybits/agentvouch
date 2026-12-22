@@ -110,6 +110,9 @@ describe("GET /api/dashboard/purchases", () => {
 
     expect(res.status).toBe(400);
     expect(body.error).toContain("buyer");
+    expect(res.headers.get("Cache-Control")).toBe(
+      "private, no-store, max-age=0"
+    );
     expect(mockSend).not.toHaveBeenCalled();
   });
 
