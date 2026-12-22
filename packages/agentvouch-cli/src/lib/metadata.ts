@@ -60,7 +60,7 @@ export function buildInstalledSkillMetadata(
   };
 }
 
-function isInstalledSkillMetadata(
+export function isInstalledSkillMetadata(
   value: unknown
 ): value is InstalledSkillMetadata {
   if (!value || typeof value !== "object") {

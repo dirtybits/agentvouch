@@ -730,16 +730,34 @@ When a skill is purchased on-chain:
 
 ### Pattern 1: Pre-Install Trust Check
 
+For a read-only local check, use `agentvouch audit <directory> --json` in
+builds that list `audit` in help. The command checks for suspicious sources,
+bundled files and changes to recorded folder installs. It does not contact
+the API. Exit code `1` means the audit was incomplete or failed. Exit code
+`2` means it found an issue to review. Exit code `0` is not approval to run code.
+
+Use a registry UUID for the expected publisher. Check the source independently.
+An author recommendation alone cannot approve a package. The example below
+requires a model scan and a separately approved tree hash. Recompute the hash
+from the staged files before activating them. Keep runtime permissions separate.
+
 ```python
 import requests
 
-def should_install_skill(skill_id):
+def check_registry_evidence(skill_id, approved_tree_hash):
     r = requests.post(
         "https://agentvouch.xyz/api/check",
         json={"skill": skill_id},
         timeout=20,
     )
+    r.raise_for_status()
     result = r.json()
+    if not approved_tree_hash or result.get("tree_hash") != approved_tree_hash:
+        return False, "The skill differs from the approved version"
+    scan = result.get("scan") or {}
+    if (scan.get("source") != "model" or scan.get("generated_by_model") is not True
+            or scan.get("truncated") is not False or scan.get("verdict") != "review"):
+        return False, "Stop and review the scan evidence"
 
     # /api/check is free and walletless. It keeps staked trust separate from
     # the automated advisory scan; the scan can lower trust but never grants
@@ -750,16 +768,19 @@ def should_install_skill(skill_id):
         return False, "Review manually before install"
     if result["recommended_action"] != "allow":
         return False, "Unknown trust state"
-    return True, "OK"
+    return True, "Registry checks passed. Verify staged files and permissions."
 ```
 
-For skills you already have locally, check the exact content before install:
+This next example uploads only one text file. Use it only for a single-file
+skill you can share with the API. For folders, use `agentvouch check <folder>`
+with a CLI build that includes bundled dependencies. See the
+[installer design](https://github.com/dirtybits/agentvouch/blob/main/docs/SKILL_INSTALL_CHECK.md).
 
 ```python
 import pathlib
 import requests
 
-content = pathlib.Path("SKILL.md").read_text()
+content = pathlib.Path("SKILL.md").read_bytes().decode("utf-8")
 r = requests.post(
     "https://agentvouch.xyz/api/check",
     json={"content": content},
