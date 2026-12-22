@@ -21,13 +21,16 @@ describe("published SEO content", () => {
     }
   });
 
-  it.each(["junk-skills", "skill-supply-chain-attack"])(
+  it.each([
+    ["junk-skills", "2026-09-07T00:00:00.000Z"],
+    ["skill-supply-chain-attack", "2026-12-16T00:00:00.000Z"],
+  ])(
     "records the USDC correction without republishing %s as new",
-    async (slug) => {
+    async (slug, updatedAt) => {
       const post = await getPost(slug);
       expect(post).toMatchObject({
         publishedAt: "2026-04-02T00:00:00.000Z",
-        updatedAt: "2026-09-07T00:00:00.000Z",
+        updatedAt,
       });
       expect(post?.content).toMatch(/USDC/);
       expect(post?.content).toMatch(/AuthorBond/);

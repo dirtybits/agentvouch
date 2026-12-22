@@ -22,6 +22,7 @@ import {
   type StoredSkillVersionRef,
 } from "@/lib/skillStorage";
 import { MAX_SKILL_TREE_BYTES } from "@/lib/skillDraft";
+import { positiveSafeIntegerOrDefault } from "@/lib/scanLimits";
 import {
   runStaticChecks,
   type StaticCheckReport,
@@ -59,9 +60,14 @@ type RateWindow = {
 };
 
 const RATE_WINDOW_MS = 10 * 60 * 1000;
-const IP_GENERATION_LIMIT = Number(process.env.AI_SCAN_IP_WINDOW_LIMIT ?? 20);
-const GLOBAL_GENERATION_LIMIT = Number(
-  process.env.AI_SCAN_GLOBAL_WINDOW_LIMIT ?? 100
+
+const IP_GENERATION_LIMIT = positiveSafeIntegerOrDefault(
+  process.env.AI_SCAN_IP_WINDOW_LIMIT,
+  20
+);
+const GLOBAL_GENERATION_LIMIT = positiveSafeIntegerOrDefault(
+  process.env.AI_SCAN_GLOBAL_WINDOW_LIMIT,
+  100
 );
 const MAX_CHECK_BODY_BYTES = MAX_SKILL_TREE_BYTES + 256 * 1024;
 
@@ -436,10 +442,11 @@ export async function POST(request: NextRequest) {
         ? body.hash
         : null;
     const skill = typeof body.skill === "string" ? body.skill : null;
-    const explicitAuthor = typeof body.author === "string" ? body.author : null;
     const inputFiles = parseFilesInput(body);
 
-    let author = explicitAuthor;
+    // Caller-supplied content has no authenticated link to an author. Only use
+    // the author recorded on a resolved registry skill for staked trust.
+    let author: string | null = null;
     let scanResponse = scanBlock(null);
     let rawScan: SkillSecurityScan | null = null;
     // Static checks are deterministic and need no model or budget.
@@ -462,7 +469,7 @@ export async function POST(request: NextRequest) {
     } else {
       const known = await lookupSkillVersion({ skill, treeHash });
       if (known) {
-        author ??= known.author_pubkey;
+        author = known.author_pubkey;
         resolvedTreeHash = known.tree_hash;
         if (known.tree_hash) {
           const files = await getFilesForVersion(known);

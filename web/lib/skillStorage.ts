@@ -99,6 +99,21 @@ export function getBlobArchivePath(treeHash: string): string {
   return `${BLOB_ARCHIVE_PREFIX}/${treeHash}.tar`;
 }
 
+const TREE_HASH_PATTERN = /^[0-9a-f]{64}$/;
+
+/**
+ * Return a stored tree hash only when it is safe to send as response metadata.
+ *
+ * Storage derives normal tree hashes from `computeTreeHash`, but archive routes
+ * also read legacy or otherwise corrupted rows. Do not interpolate an arbitrary
+ * stored value into a response header or filename.
+ */
+export function getValidStoredTreeHash(
+  treeHash: string | null | undefined
+): string | null {
+  return treeHash && TREE_HASH_PATTERN.test(treeHash) ? treeHash : null;
+}
+
 const SANITIZE_MAX_FILENAME_LENGTH = 120;
 
 /**
