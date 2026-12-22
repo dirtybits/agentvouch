@@ -95,6 +95,10 @@ export async function POST(req: NextRequest) {
   if (!skillId) {
     return NextResponse.json({ error: "skillId is required" }, { status: 400 });
   }
+  const customerEmail =
+    typeof body.customerEmail === "string"
+      ? body.customerEmail.trim() || undefined
+      : undefined;
   if (!isUuidLike(skillId)) {
     return NextResponse.json({ error: "Invalid skillId" }, { status: 400 });
   }
@@ -346,7 +350,7 @@ export async function POST(req: NextRequest) {
         recourseDisclosureVersion: body.cardDisclosureVersion,
         successUrl: `${base}/skills/${skill.id}?stripe=success`,
         cancelUrl: `${base}/skills/${skill.id}?stripe=cancelled`,
-        customerEmail: body.customerEmail?.trim() || undefined,
+        customerEmail,
         ...(reservation && livePilotScope
           ? {
               livePilotReservationId: reservation.reservationId,

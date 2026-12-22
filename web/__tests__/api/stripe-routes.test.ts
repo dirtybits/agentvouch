@@ -498,6 +498,21 @@ describe("Stripe checkout and webhook routes", () => {
     expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
   });
 
+  it("ignores a non-string optional customer email", async () => {
+    const res = await checkoutPOST(
+      checkoutRequest({
+        skillId,
+        customerEmail: 123,
+        auth: signedCheckoutAuth(),
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(mocks.createCheckoutSession).toHaveBeenCalledWith(
+      expect.objectContaining({ customerEmail: undefined })
+    );
+  });
+
   it("binds checkout sessions to the signed buyer wallet, price, and amount", async () => {
     const res = await checkoutPOST(
       checkoutRequest({
