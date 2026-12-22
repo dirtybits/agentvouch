@@ -163,6 +163,34 @@ describe("/api/github/skills/discover", () => {
   });
 
   it.each([
+    ["literal null", "null"],
+    ["array", "[]"],
+    ["scalar", "1"],
+  ])(
+    "rejects a %s POST JSON root before GitHub discovery",
+    async (_kind, body) => {
+      vi.stubEnv("GITHUB_SKILL_DISCOVERY_SECRET", "discover-secret");
+
+      const res = await POST(
+        request("http://localhost/api/github/skills/discover", {
+          method: "POST",
+          headers: {
+            authorization: "Bearer discover-secret",
+            "content-type": "application/json",
+          },
+          body,
+        })
+      );
+
+      expect(res.status).toBe(400);
+      await expect(res.json()).resolves.toEqual({
+        error: "Request body must be a JSON object",
+      });
+      expect(mockDiscoverGithubSkills).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
     [
       "GET decimal limit",
       () =>
