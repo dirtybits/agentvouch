@@ -9,6 +9,7 @@ import {
   type ApiKeyAuthPayload,
 } from "@/lib/apiKeyAuth";
 import { randomBytes, createHash } from "crypto";
+import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cachePolicy";
 import { getErrorMessage } from "@/lib/errors";
 import { checkRateLimit } from "@/lib/rateLimit";
 
@@ -287,7 +288,10 @@ export async function GET(request: NextRequest) {
       ORDER BY created_at DESC
     `;
 
-    return NextResponse.json({ keys });
+    return NextResponse.json(
+      { keys },
+      { headers: { "Cache-Control": PRIVATE_NO_STORE_CACHE_CONTROL } }
+    );
   } catch (error: unknown) {
     console.error("GET /api/keys error:", error);
     return NextResponse.json(
