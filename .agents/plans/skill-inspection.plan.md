@@ -7,10 +7,10 @@ todos:
     status: completed
   - id: design-install-check
     content: "Specify how an installer checks a skills.sh, GitHub or local package before activation."
-    status: in_progress
+    status: completed
   - id: audit-installed-skills
     content: "Add and verify a read-only, offline CLI audit with source evidence and actionable findings."
-    status: pending
+    status: in_progress
 isProject: false
 ---
 
@@ -38,3 +38,4 @@ Use the normal PR workflow. Revert the CLI change to roll it back. No data migra
 - 2026-12-22. A local check omitted a bundled helper in a three-file example. Keep test cases inert. Do not use live malware or spend model credits.
 - 2026-12-22. The product check remains advisory. Clients can require scan evidence without changing the server's trust decision. PRs #274 and #275 cover download verification and web static checks separately.
 - 2026-12-22. All 152 CLI tests, type checking, the CLI build and formatting passed. The built command sent all three inert files to a mock API. With `--require-scan` it returned exit code 2 for a backed author without a scan. No live model ran.
+- 2026-12-22. Verified the design's local links and both Python examples in `web/public/skill.md`. Seven mock cases passed for registry evidence. Automatic source resolution and activation remain proposals.
