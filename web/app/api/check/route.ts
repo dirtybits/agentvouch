@@ -437,10 +437,11 @@ export async function POST(request: NextRequest) {
         ? body.hash
         : null;
     const skill = typeof body.skill === "string" ? body.skill : null;
-    const explicitAuthor = typeof body.author === "string" ? body.author : null;
     const inputFiles = parseFilesInput(body);
 
-    let author = explicitAuthor;
+    // Caller-supplied content has no authenticated link to an author. Only use
+    // the author recorded on a resolved registry skill for staked trust.
+    let author: string | null = null;
     let scanResponse = scanBlock(null);
     let rawScan: SkillSecurityScan | null = null;
     let resolvedTreeHash: string | null = treeHash;
@@ -459,7 +460,7 @@ export async function POST(request: NextRequest) {
     } else {
       const known = await lookupSkillVersion({ skill, treeHash });
       if (known) {
-        author ??= known.author_pubkey;
+        author = known.author_pubkey;
         resolvedTreeHash = known.tree_hash;
         if (known.tree_hash) {
           const files = await getFilesForVersion(known);
