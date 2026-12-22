@@ -118,6 +118,9 @@ describe("GET /api/keys", () => {
     const response = await signedGet(auth);
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe(
+      "private, no-store, max-age=0"
+    );
     await expect(response.json()).resolves.toEqual({
       keys: [expect.objectContaining({ id: KEY_ID })],
     });
@@ -243,6 +246,9 @@ describe("GET /api/keys", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe(
+      "private, no-store, max-age=0"
+    );
     await expect(response.json()).resolves.toEqual({ keys: [] });
     expect(mockVerifyWalletSignature).not.toHaveBeenCalled();
     expect(query).toHaveBeenCalledTimes(2);
