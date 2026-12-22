@@ -95,6 +95,7 @@ export function AgentVouchDiagram() {
         <article className={styles.card}>
           <div
             className={styles.agentCarousel}
+            role="group"
             aria-label="AI agent tools"
             onMouseEnter={() => setCarouselPaused(true)}
             onMouseLeave={(event) => {
