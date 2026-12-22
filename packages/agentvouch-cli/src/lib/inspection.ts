@@ -4,11 +4,13 @@ import { lstat, open, opendir } from "node:fs/promises";
 import path from "node:path";
 import { CliError } from "./errors.js";
 
-// Match the limits for /api/check. Enforce them during traversal, before a
-// large dependency tree or a special file can consume unbounded resources.
-const MAX_FILES = 200;
-const MAX_BYTES = 5 * 1024 * 1024;
-const MAX_ENTRIES = 1024;
+// Limit reads during traversal. Offline audits can cover larger installations
+// without increasing the /api/check upload limits.
+const MIB = 1024 * 1024;
+const LIMITS = {
+  check: { files: 200, bytes: 5 * MIB, file: MIB, entries: 1024 },
+  audit: { files: 4096, bytes: 32 * MIB, file: 16 * MIB, entries: 8192 },
+};
 const MAX_DEPTH = 64;
 
 export interface InspectedFile {
@@ -68,7 +70,11 @@ export async function readRegularFile(
 
 /** Inspect the files that arrived, including bundled node_modules. The
  * exclusions used to prepare a new publication do not apply here. */
-export async function inspectSkill(target: string) {
+export async function inspectSkill(
+  target: string,
+  mode: keyof typeof LIMITS = "check"
+) {
+  const limits = LIMITS[mode];
   const root = path.resolve(target);
   const info = await lstat(root).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") {
@@ -85,12 +91,13 @@ export async function inspectSkill(target: string) {
   let entries = 0;
 
   async function addFile(absolute: string, name: string) {
-    if (files.length >= MAX_FILES)
-      throw new CliError(`Skill exceeds ${MAX_FILES} files.`);
-    const cap = name === "SKILL.md" ? 256 * 1024 : 1024 * 1024;
+    if (files.length >= limits.files)
+      throw new CliError(`Skill exceeds ${limits.files} files.`);
+    const cap =
+      mode === "check" && name === "SKILL.md" ? 256 * 1024 : limits.file;
     const bytes = await readRegularFile(
       absolute,
-      Math.min(cap, MAX_BYTES - totalBytes)
+      Math.min(cap, limits.bytes - totalBytes)
     );
     totalBytes += bytes.length;
     files.push({ path: name, bytes });
@@ -100,10 +107,11 @@ export async function inspectSkill(target: string) {
     if (depth > MAX_DEPTH)
       throw new CliError("Skill directory is too deep to inspect.");
     for await (const entry of await opendir(directory)) {
-      if (++entries > MAX_ENTRIES)
+      if (++entries > limits.entries)
         throw new CliError("Too many entries in the skill directory.");
       const name = prefix + entry.name;
       if (entry.name.toLowerCase() === ".git") {
+        if (mode === "audit" && depth === 0 && entry.isDirectory()) continue;
         throw new CliError(
           "Git metadata found. Stage only the skill files before inspection."
         );

@@ -23,6 +23,7 @@ import {
   type CheckFailOn,
 } from "./lib/check.js";
 import { installSkill } from "./lib/install.js";
+import { auditSkills, formatAudit } from "./lib/audit.js";
 import { runCommand } from "./lib/output.js";
 import {
   addSkillVersion,
@@ -222,6 +223,47 @@ export function buildProgram(): Command {
   const skill = program
     .command("skill")
     .description("Inspect, list, install, and publish skills.");
+
+  program
+    .command("audit")
+    .description(
+      "Inspect installed skills offline for suspicious sources and bundled files"
+    )
+    .argument(
+      "[directory]",
+      "One skill or a collection. Defaults to project and home skill directories"
+    )
+    .option(
+      "--source <origin>",
+      "Also check a repository or URL for one skill, without fetching it"
+    )
+    .option(
+      "--json",
+      "Include all skills, tree hashes, source claims and errors"
+    )
+    .addHelpText(
+      "after",
+      "\nNo downloads, uploads, skill execution or changes. Exit 0 for no matches, 1 for incomplete inspection, 2 for findings."
+    )
+    .action(
+      async (
+        directory: string | undefined,
+        options: { source?: string; json?: boolean }
+      ) => {
+        await runCommand(
+          options,
+          async () => {
+            const result = await auditSkills({
+              directory,
+              source: options.source,
+            });
+            process.exitCode = result.exit_code;
+            return result;
+          },
+          formatAudit
+        );
+      }
+    );
 
   addBaseUrlOption(
     program

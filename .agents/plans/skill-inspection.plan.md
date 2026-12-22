@@ -10,7 +10,7 @@ todos:
     status: completed
   - id: audit-installed-skills
     content: "Add and verify a read-only, offline CLI audit with source evidence and actionable findings."
-    status: in_progress
+    status: completed
 isProject: false
 ---
 
@@ -39,3 +39,5 @@ Use the normal PR workflow. Revert the CLI change to roll it back. No data migra
 - 2026-12-22. The product check remains advisory. Clients can require scan evidence without changing the server's trust decision. PRs #274 and #275 cover download verification and web static checks separately.
 - 2026-12-22. All 152 CLI tests, type checking, the CLI build and formatting passed. The built command sent all three inert files to a mock API. With `--require-scan` it returned exit code 2 for a backed author without a scan. No live model ran.
 - 2026-12-22. Verified the design's local links and both Python examples in `web/public/skill.md`. Seven mock cases passed for registry evidence. Automatic source resolution and activation remain proposals.
+- 2026-12-22. Offline checks need larger limits than uploads for images, fonts and bundled examples. The offline reader now caps each package at 32 MiB and 4,096 files. The upload caps did not change. Read the Git origin locally for collections that have no lock record.
+- 2026-12-22. All 188 CLI tests passed, including ten shared tree-hash vectors. The CLI build, type check, formatting and built audit passed their checks. Verified the source lists against both JFrog CSVs. The built audit reported external links separately. A second pass inspected their distinct targets. No incident files ran.

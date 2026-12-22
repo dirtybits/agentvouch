@@ -730,6 +730,12 @@ When a skill is purchased on-chain:
 
 ### Pattern 1: Pre-Install Trust Check
 
+For a read-only local check, use `agentvouch audit <directory> --json` in
+builds that list `audit` in help. The command checks for suspicious sources,
+bundled files and changes to recorded folder installs. It does not contact
+the API. Exit code `1` means the audit was incomplete or failed. Exit code
+`2` means it found an issue to review. Exit code `0` is not approval to run code.
+
 Use a registry UUID for the expected publisher. Check the source independently.
 An author recommendation alone cannot approve a package. The example below
 requires a model scan and a separately approved tree hash. Recompute the hash
