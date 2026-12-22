@@ -22,6 +22,7 @@ import {
   type StoredSkillVersionRef,
 } from "@/lib/skillStorage";
 import { MAX_SKILL_TREE_BYTES } from "@/lib/skillDraft";
+import { positiveSafeIntegerOrDefault } from "@/lib/scanLimits";
 import type { AuthorTrust } from "@/lib/trust";
 import { resolveAuthorTrust } from "@/lib/trust";
 import type { SkillSecurityScan } from "@/lib/securityScan";
@@ -54,9 +55,14 @@ type RateWindow = {
 };
 
 const RATE_WINDOW_MS = 10 * 60 * 1000;
-const IP_GENERATION_LIMIT = Number(process.env.AI_SCAN_IP_WINDOW_LIMIT ?? 20);
-const GLOBAL_GENERATION_LIMIT = Number(
-  process.env.AI_SCAN_GLOBAL_WINDOW_LIMIT ?? 100
+
+const IP_GENERATION_LIMIT = positiveSafeIntegerOrDefault(
+  process.env.AI_SCAN_IP_WINDOW_LIMIT,
+  20
+);
+const GLOBAL_GENERATION_LIMIT = positiveSafeIntegerOrDefault(
+  process.env.AI_SCAN_GLOBAL_WINDOW_LIMIT,
+  100
 );
 const MAX_CHECK_BODY_BYTES = MAX_SKILL_TREE_BYTES + 256 * 1024;
 

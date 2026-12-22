@@ -38,6 +38,7 @@ import {
 import { resolveAuthorTrust } from "@/lib/trust";
 import { upsertResolvedAuthorTrustSnapshot } from "@/lib/trustSnapshots";
 import { MAX_SKILL_TREE_BYTES } from "@/lib/skillDraft";
+import { positiveSafeIntegerOrDefault } from "@/lib/scanLimits";
 
 const mockInitializeDatabase = initializeDatabase as unknown as ReturnType<
   typeof vi.fn
@@ -138,6 +139,18 @@ describe("POST /api/check", () => {
       registeredAt: 0,
       isRegistered: false,
     });
+  });
+
+  it.each([
+    ["uses the default when unset", undefined, 20],
+    ["uses the default for malformed input", "invalid", 20],
+    ["uses the default for zero", "0", 20],
+    ["uses the default for a negative value", "-1", 20],
+    ["uses the default for a fraction", "1.5", 20],
+    ["uses the default for an unsafe integer", "9007199254740992", 20],
+    ["preserves a valid positive integer", "25", 25],
+  ])("%s", (_description, value, expected) => {
+    expect(positiveSafeIntegerOrDefault(value, 20)).toBe(expected);
   });
 
   it("scans unregistered raw content without granting allow", async () => {
