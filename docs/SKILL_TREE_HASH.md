@@ -38,7 +38,7 @@ A stored path obeys all of these rules. Upload enforces them (`normalizeSkillPat
 
 AgentVouch stores and hashes path text exactly as it was received, as UTF-8. It applies no Unicode normalization. Two names that look the same can be different paths: `café.md` written with `é` (U+00E9, NFC) and `café.md` written with `e` plus a combining accent (U+0065 U+0301, NFD). They give different tree hashes. Publishers should use NFC names.
 
-**Client rule:** a client must also reject a tree in which one path is a folder of another path, for example `docs` and `docs/a.md`. Such a tree cannot be written to a file system. Upload does not enforce this yet (see [Known gaps](#known-gaps-2026-10-24)).
+**Client rule:** a client must also reject a tree in which one path is a folder of another path, for example `docs` and `docs/a.md`. Such a tree cannot be written to a file system. Upload does not enforce this yet (see [Known gaps](#known-gaps)).
 
 ## Algorithm
 
@@ -180,7 +180,7 @@ Finding codes:
 | `missing_manifest`            | The version has no stored manifest                                         |
 | `invalid_manifest`            | The manifest is not an array of valid entries                              |
 | `manifest_tree_hash_mismatch` | The manifest digests give a different tree hash                            |
-| `files_unavailable`           | The stored bytes could not be read: for example a missing Blob archive, or a tree above the upload limits (see Known gaps) |
+| `files_unavailable`           | The stored bytes could not be read (for example, a missing Blob archive)   |
 | `bytes_tree_hash_mismatch`    | The stored bytes give a different tree hash                                |
 | `file_digest_mismatch`        | A file's bytes do not match its manifest digest                            |
 | `file_size_mismatch`          | A file's length does not match its manifest size                           |
@@ -196,9 +196,12 @@ Finding codes:
 
 A change to any step is a new algorithm with a new name, for example `agentvouch-tree-v2`. Stored hashes keep the version that made them. Never change `agentvouch-tree-v1` in place.
 
-## Known gaps (2026-10-24)
+## Stored archive limits
+
+Static checks, individual file reads, ZIP downloads and the hash sweep read stored trees with the mirror limits of 512 files and 8 MiB. New uploads still have limits of 200 files and 5 MiB. Both paths keep the existing size limits for each file.
+
+## Known gaps
 
 - Upload does not reject a tree where one path is also a folder of another path. The sweep reports such trees as `path_conflict`. The fix is planned with the CLI download check (Phase 1, second PR).
 - The CLI records `tree_hash` but does not check downloads against it yet (Phase 1, second PR).
 - The `/zip` builder sorts entries with `localeCompare`, which depends on the server's ICU data. Zip bytes can differ between servers, so do not pin zip bytes. The tree hash does not depend on archive bytes.
-- The stored-tar reader (`ingestTarArchive`) enforces the upload limits (200 files, 5 MB), but mirror sync stores trees up to 512 files and 8 MB. `/raw?path=` and `/zip` use that reader, so they cannot serve a mirrored tree above the upload limits. The sweep reports such a version as `files_unavailable` with the limit message. `/archive` is not affected, because it serves the stored tar bytes directly.
