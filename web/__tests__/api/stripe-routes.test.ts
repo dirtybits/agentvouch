@@ -389,6 +389,21 @@ describe("Stripe checkout and webhook routes", () => {
     expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
   });
 
+  it("rejects a non-string skill ID before checkout side effects", async () => {
+    const res = await checkoutPOST(
+      checkoutRequest({ skillId: 123, auth: signedCheckoutAuth() })
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).toBe("skillId is required");
+    expect(mocks.checkRateLimit).not.toHaveBeenCalled();
+    expect(mocks.verifyWalletSignature).not.toHaveBeenCalled();
+    expect(initializeDatabase).not.toHaveBeenCalled();
+    expect(mockSql).not.toHaveBeenCalled();
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
   it("requires wallet auth before creating a checkout session", async () => {
     const res = await checkoutPOST(checkoutRequest({ skillId }));
     const body = await res.json();
@@ -481,6 +496,21 @@ describe("Stripe checkout and webhook routes", () => {
     expect(body.error).toContain("Too many");
     expect(mockSql).not.toHaveBeenCalled();
     expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("ignores a non-string optional customer email", async () => {
+    const res = await checkoutPOST(
+      checkoutRequest({
+        skillId,
+        customerEmail: 123,
+        auth: signedCheckoutAuth(),
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(mocks.createCheckoutSession).toHaveBeenCalledWith(
+      expect.objectContaining({ customerEmail: undefined })
+    );
   });
 
   it("binds checkout sessions to the signed buyer wallet, price, and amount", async () => {

@@ -74,6 +74,7 @@ function parseLimit(value: unknown): {
 async function paramsFromRequest(request: NextRequest): Promise<{
   query: string | undefined;
   maxResults: number;
+  invalidBody: boolean;
   invalidQuery: boolean;
   invalidLimit: boolean;
 }> {
@@ -85,20 +86,30 @@ async function paramsFromRequest(request: NextRequest): Promise<{
     return {
       query: searchParams.get("q") ?? searchParams.get("query") ?? undefined,
       maxResults: limit.maxResults,
+      invalidBody: false,
       invalidQuery: false,
       invalidLimit: limit.invalid,
     };
   }
 
-  const body = ((await request.json().catch(() => null)) ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const parsed = await request.json().catch(() => null);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {
+      query: undefined,
+      maxResults: 10,
+      invalidBody: true,
+      invalidQuery: false,
+      invalidLimit: false,
+    };
+  }
+
+  const body = parsed as Record<string, unknown>;
   const query = body.query !== undefined ? body.query : body.q;
   const limit = parseLimit(body.maxResults ?? body.limit);
   return {
     query: typeof query === "string" ? query : undefined,
     maxResults: limit.maxResults,
+    invalidBody: false,
     invalidQuery: query !== undefined && typeof query !== "string",
     invalidLimit: limit.invalid,
   };
@@ -110,8 +121,14 @@ async function handle(request: NextRequest) {
   }
 
   try {
-    const { query, maxResults, invalidQuery, invalidLimit } =
+    const { query, maxResults, invalidBody, invalidQuery, invalidLimit } =
       await paramsFromRequest(request);
+    if (invalidBody) {
+      return NextResponse.json(
+        { error: "Request body must be a JSON object" },
+        { status: 400 }
+      );
+    }
     if (invalidQuery) {
       return NextResponse.json({ error: "Invalid query" }, { status: 400 });
     }

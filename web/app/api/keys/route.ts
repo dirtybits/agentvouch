@@ -9,6 +9,7 @@ import {
   type ApiKeyAuthPayload,
 } from "@/lib/apiKeyAuth";
 import { randomBytes, createHash } from "crypto";
+import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cachePolicy";
 import { getErrorMessage } from "@/lib/errors";
 import { checkRateLimit } from "@/lib/rateLimit";
 
@@ -18,18 +19,21 @@ import { checkRateLimit } from "@/lib/rateLimit";
 const MALFORMED_JSON_LOG_LIMIT = { limit: 10, windowMs: 60_000 };
 
 /**
- * Parse a request body, normalizing invalid JSON to an empty object so the
- * route's existing "missing fields" 400 still applies instead of a 500.
- * A literal `null` body is valid JSON and is intentionally not warned about;
- * only an actual parse failure is.
+ * Parse a request body, normalizing malformed or non-object JSON to an empty
+ * object so the route's existing "missing fields" 400 still applies instead
+ * of a 500. A literal `null` body is valid JSON and is intentionally not
+ * warned about; only an actual parse failure is.
  */
 async function parseApiKeyRequestBody(
   request: NextRequest,
   route: string
 ): Promise<Record<string, unknown>> {
   try {
-    const parsed = (await request.json()) as Record<string, unknown> | null;
-    return parsed ?? {};
+    const parsed: unknown = await request.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    return parsed as Record<string, unknown>;
   } catch {
     if (
       checkRateLimit(`malformed-json:${route}`, MALFORMED_JSON_LOG_LIMIT).ok
@@ -287,7 +291,10 @@ export async function GET(request: NextRequest) {
       ORDER BY created_at DESC
     `;
 
-    return NextResponse.json({ keys });
+    return NextResponse.json(
+      { keys },
+      { headers: { "Cache-Control": PRIVATE_NO_STORE_CACHE_CONTROL } }
+    );
   } catch (error: unknown) {
     console.error("GET /api/keys error:", error);
     return NextResponse.json(

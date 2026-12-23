@@ -118,6 +118,9 @@ describe("GET /api/keys", () => {
     const response = await signedGet(auth);
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe(
+      "private, no-store, max-age=0"
+    );
     await expect(response.json()).resolves.toEqual({
       keys: [expect.objectContaining({ id: KEY_ID })],
     });
@@ -243,6 +246,9 @@ describe("GET /api/keys", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe(
+      "private, no-store, max-age=0"
+    );
     await expect(response.json()).resolves.toEqual({ keys: [] });
     expect(mockVerifyWalletSignature).not.toHaveBeenCalled();
     expect(query).toHaveBeenCalledTimes(2);
@@ -275,6 +281,10 @@ describe("POST /api/keys", () => {
   it.each([
     ["literal null", "null"],
     ["malformed", "{"],
+    ["array", "[]"],
+    ["string scalar", '"string"'],
+    ["number scalar", "42"],
+    ["boolean scalar", "true"],
   ])(
     "rejects a %s JSON body as a missing auth payload",
     async (_kind, body) => {
@@ -522,6 +532,10 @@ describe("DELETE /api/keys", () => {
   it.each([
     ["literal null", "null"],
     ["malformed", "{"],
+    ["array", "[]"],
+    ["string scalar", '"string"'],
+    ["number scalar", "42"],
+    ["boolean scalar", "true"],
   ])(
     "rejects a %s JSON body as missing required fields",
     async (_kind, body) => {

@@ -7,14 +7,20 @@ export async function GET(request: Request) {
   if (!getBuyerAuthStatus().enabled) {
     return NextResponse.json(
       { error: "Buyer authentication is not enabled." },
-      { status: 503 }
+      {
+        status: 503,
+        headers: { "Cache-Control": PRIVATE_NO_STORE_CACHE_CONTROL },
+      }
     );
   }
   const session = await getBuyerSession(request);
   if (!session) {
     return NextResponse.json(
       { error: "Authentication required." },
-      { status: 401 }
+      {
+        status: 401,
+        headers: { "Cache-Control": PRIVATE_NO_STORE_CACHE_CONTROL },
+      }
     );
   }
   const links = await listBuyerWalletLinks(session.accountId);

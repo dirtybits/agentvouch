@@ -203,13 +203,10 @@ Finding codes:
 
 A change to any step is a new algorithm with a new name, for example `agentvouch-tree-v2`. Stored hashes keep the version that made them. Never change `agentvouch-tree-v1` in place.
 
-## Known gaps (updated 2026-11-04)
+## Stored archive limits
+
+Static checks, individual file reads, ZIP downloads and the hash sweep read stored trees with the mirror limits of 512 files and 8 MiB. New uploads still have limits of 200 files and 5 MiB. Both paths keep the existing size limits for each file.
+
+## Known gaps
 
 - The `/zip` builder sorts entries with `localeCompare`, which depends on the server's ICU data. Zip bytes can differ between servers, so do not pin zip bytes. The tree hash does not depend on archive bytes.
-
-Fixed in Phase 1, second PR (2026-11-04):
-
-- Upload now rejects a tree where one path is also a folder of another path, and mirror sync skips such a skill.
-- The CLI now checks every download against the published hashes before it writes.
-- Stored trees are now read with the mirror limits (512 files, 8 MB) instead of the upload limits (200 files, 5 MB). Before this, `/raw?path=`, `/zip`, and CLI tree installs failed for a mirrored tree above the upload limits. The CLI also reads downloads with the mirror limits.
-- The CLI now hashes and writes the exact bytes of `/raw` responses. Before, it decoded them as text, which drops a leading byte order mark, so a written `SKILL.md` could differ from the published bytes.

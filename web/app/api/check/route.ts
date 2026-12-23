@@ -22,6 +22,12 @@ import {
   type StoredSkillVersionRef,
 } from "@/lib/skillStorage";
 import { MAX_SKILL_TREE_BYTES } from "@/lib/skillDraft";
+import { positiveSafeIntegerOrDefault } from "@/lib/scanLimits";
+import {
+  runStaticChecks,
+  type StaticCheckReport,
+} from "@/lib/skillStaticChecks";
+import { ensureStaticChecks } from "@/lib/skillStaticChecksStore";
 import type { AuthorTrust } from "@/lib/trust";
 import { resolveAuthorTrust } from "@/lib/trust";
 import type { SkillSecurityScan } from "@/lib/securityScan";
@@ -54,9 +60,14 @@ type RateWindow = {
 };
 
 const RATE_WINDOW_MS = 10 * 60 * 1000;
-const IP_GENERATION_LIMIT = Number(process.env.AI_SCAN_IP_WINDOW_LIMIT ?? 20);
-const GLOBAL_GENERATION_LIMIT = Number(
-  process.env.AI_SCAN_GLOBAL_WINDOW_LIMIT ?? 100
+
+const IP_GENERATION_LIMIT = positiveSafeIntegerOrDefault(
+  process.env.AI_SCAN_IP_WINDOW_LIMIT,
+  20
+);
+const GLOBAL_GENERATION_LIMIT = positiveSafeIntegerOrDefault(
+  process.env.AI_SCAN_GLOBAL_WINDOW_LIMIT,
+  100
 );
 const MAX_CHECK_BODY_BYTES = MAX_SKILL_TREE_BYTES + 256 * 1024;
 
@@ -431,17 +442,22 @@ export async function POST(request: NextRequest) {
         ? body.hash
         : null;
     const skill = typeof body.skill === "string" ? body.skill : null;
-    const explicitAuthor = typeof body.author === "string" ? body.author : null;
     const inputFiles = parseFilesInput(body);
 
-    let author = explicitAuthor;
+    // Caller-supplied content has no authenticated link to an author. Only use
+    // the author recorded on a resolved registry skill for staked trust.
+    let author: string | null = null;
     let scanResponse = scanBlock(null);
     let rawScan: SkillSecurityScan | null = null;
+    // Static checks are deterministic and need no model or budget.
+    let staticChecks: StaticCheckReport | null = null;
     let resolvedTreeHash: string | null = treeHash;
 
     if (inputFiles) {
       const tree = prepareSkillTree(inputFiles);
       resolvedTreeHash = tree.treeHash;
+      // Submitted files are checked but not stored.
+      staticChecks = runStaticChecks(tree.filesWithBytes);
       const scan = await resolveScanForFiles({
         request,
         treeHash: tree.treeHash,
@@ -453,10 +469,13 @@ export async function POST(request: NextRequest) {
     } else {
       const known = await lookupSkillVersion({ skill, treeHash });
       if (known) {
-        author ??= known.author_pubkey;
+        author = known.author_pubkey;
         resolvedTreeHash = known.tree_hash;
         if (known.tree_hash) {
           const files = await getFilesForVersion(known);
+          staticChecks = await ensureStaticChecks(known.tree_hash, files)
+            .then((result) => result.report)
+            .catch(() => runStaticChecks(files));
           const scan = await resolveScanForFiles({
             request,
             treeHash: known.tree_hash,
@@ -484,6 +503,7 @@ export async function POST(request: NextRequest) {
     const signals = buildTrustSignals({
       trust: staked.response.trust,
       scan: rawScan,
+      staticChecks,
     });
     const recommendedAction = recommendedActionFromSignals(signals);
 
@@ -494,6 +514,7 @@ export async function POST(request: NextRequest) {
         signals,
         staked: staked.response,
         scan: scanResponse,
+        static_checks: staticChecks,
         disclaimer:
           "Automated scans are advisory; absence of findings is not proof of safety. Only staked on-chain trust can grant allow.",
       },

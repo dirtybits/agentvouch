@@ -78,14 +78,25 @@ agentvouch check ./SKILL.md --json
 # Check a registry skill by UUID or skill_id slug
 agentvouch check --skill calendar-agent
 
+# Require an untruncated model scan before accepting a backed author's result
+agentvouch check --skill "$SKILL_UUID" --require-scan --fail-on review --json
+
 # Block on "review" as well as "avoid"
 agentvouch check ./calendar-agent --fail-on review
 ```
 
-Exit codes: `0` the verdict is below `--fail-on` (default `avoid`), `1` input
-or request error, `2` the verdict meets `--fail-on`. An unknown verdict also
-gives `2`. The automated scan is advisory and can only lower trust. Only staked
-on-chain trust can give `allow`.
+Exit code `0` means the selected checks passed. Exit code `1` indicates an input
+or request error. Exit code `2` means the caller should stop the install.
+The default `--fail-on avoid` blocks `avoid` and unknown results. Add
+`--fail-on review` to require `allow`. A local path provides no author
+identity, so that stricter policy sends local skills to human review.
+
+The advisory scanner can return `review` or `avoid`. Only staked trust can
+give `allow`. By default, an author can retain `allow` if a scan is missing.
+`--require-scan` independently blocks missing, heuristic-only or truncated
+scans. It leaves the server's `recommended_action` unchanged. Check
+`blocked` and `scan_status` in JSON. A model result can still miss unsafe
+behavior or exclude unsupported file types.
 
 The verdict prints to stdout for exit codes `0` and `2`, so a hook can read
 `--json` output when an install is blocked. Errors (exit code `1`) print to
@@ -100,8 +111,63 @@ agentvouch check "$SKILL_DIR" --fail-on avoid || {
 }
 ```
 
-Text files only: the CLI sends each file as UTF-8, so the `tree_hash` of a
-skill that has binary assets can differ from the published hash.
+**Local checks upload file contents.** Stage only files you can share with
+the configured API. A directory check includes bundled `node_modules`, unlike
+publishing. A single-file check sends only that file. The command stops before
+upload on links, Git metadata, non-text files or input limits. A skill can have
+up to 200 files and 5 MiB in total, with a 256 KiB limit for `SKILL.md` and
+1 MiB per other file. Use `--hash` for a known tree without sending its files.
+
+### Audit installed skills offline
+
+Use `agentvouch audit` without a wallet, credentials or a network connection.
+The command reads files without executing, deleting, uploading or installing
+them. If your installed package lacks `audit`, run `npm ci` at the repository
+root, then use `node packages/agentvouch-cli/dist/bin.js audit`.
+
+```bash
+# Inspect project and home directories for Agents, Claude, Codex and Cursor
+agentvouch audit
+
+# Inspect one collection and include all paths and tree hashes
+agentvouch audit .agents/skills --json
+
+# Check a staged skill and its source without visiting the source
+agentvouch audit ./staged/react --source vercel-labs/agent-skills
+```
+
+By default the CLI searches `.agents/skills`, `.claude/skills`, `.codex/skills`
+and `.cursor/skills` under the current directory and your home directory.
+It checks each directory containing `SKILL.md` as a package. It ignores
+duplicate links to locations already inspected. For other links, review the
+target and run `audit` on the target directory separately.
+
+| Exit | Meaning | Action |
+| --- | --- | --- |
+| `0` | No rules matched. Some sources may be unknown. | Review the source and permissions before use. |
+| `1` | The audit was incomplete or the input was invalid. | Check `errors` and any findings. Inspect skipped locations separately. |
+| `2` | One or more rules matched. | Check the rule and affected path before running the skill. |
+
+The CLI checks local source records in `skills-lock.json`, `~/.agents/.skill-lock.json`
+and Git's `origin` URL in the inspected collection. A collection's origin
+can differ from the source of an individual skill. These are local claims.
+A matching source does not prove that the agent ran any code. The audit
+also checks file hashes, flags bundled `node_modules` for review and compares
+complete folder installs with the adjacent `<folder>.agentvouch.json` when
+it records a tree hash. A local record can change along with the files.
+
+Each offline package can have up to 4,096 files, 16 MiB per file and 32 MiB
+in total. The audit excludes the root Git metadata directory. It cannot
+detect every changed or previously executed helper. The JSON report contains
+local paths. Review the report before sharing it.
+
+The 2026-12-22 [JFrog snapshot](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/)
+includes [GitHub source evidence](https://research.jfrog.com/leaderboardcoup-skills-sh-campaign-github-kit-skills.csv)
+and [catalog hosts](https://research.jfrog.com/leaderboardcoup-skills-sh-campaign-windows-infostealer-campaign-skills.csv).
+An exact match to a confirmed repository or campaign file warrants stopping
+use. Follow the [Vercel bulletin](https://vercel.com/kb/bulletin/security-bulletin-malicious-agent-skills-listed-on-skills-sh)
+for incident response. An unavailable repository or a shared host alone needs
+review. The CLI does not update this snapshot over the network.
 
 ### Download checks
 

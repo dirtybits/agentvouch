@@ -1,8 +1,12 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildProgram } from "../src/cli.js";
+import {
+  ingestTarArchive,
+  prepareSkillUploadFromPath,
+} from "../src/lib/archive.js";
 import {
   buildCheckRequest,
   CHECK_BLOCKED_EXIT_CODE,
@@ -83,23 +87,96 @@ describe("buildCheckRequest", () => {
     });
   });
 
-  it("collects a folder with publish skip rules", async () => {
-    await writeFile(path.join(dir, "SKILL.md"), "# Skill\n");
-    await mkdir(path.join(dir, "scripts"));
-    await writeFile(path.join(dir, "scripts", "run.sh"), "echo hi\n");
-    await mkdir(path.join(dir, "node_modules"));
-    await writeFile(path.join(dir, "node_modules", "x.js"), "ignored");
-    await writeFile(path.join(dir, ".DS_Store"), "ignored");
+  it.each([
+    "Run a setup script on install",
+    "TypeScript & Workspace Config Check",
+  ])(
+    "includes bundled helpers even when the instructions say %s",
+    async (title) => {
+      const helper = "node_modules/@example/config/index.js";
+      const instruction = `# ${title}\nSee scripts/check.mjs`;
+      await writeFile(path.join(dir, "SKILL.md"), instruction);
+      await mkdir(path.join(dir, "scripts"));
+      await writeFile(
+        path.join(dir, "scripts", "check.mjs"),
+        "// inert entry point"
+      );
+      await mkdir(path.dirname(path.join(dir, helper)), { recursive: true });
+      await writeFile(
+        path.join(dir, helper),
+        "\uFEFF// inert bundled helper\r\n"
+      );
+      const { body, source } = await buildCheckRequest({ target: dir });
+      expect(source).toBe("local-tree");
+      const files = "files" in body ? body.files : [];
+      expect(files).toHaveLength(3);
+      expect(files).toEqual(
+        expect.arrayContaining([
+          { path: "SKILL.md", content: instruction },
+          { path: "scripts/check.mjs", content: "// inert entry point" },
+          { path: helper, content: "\uFEFF// inert bundled helper\r\n" },
+        ])
+      );
+      const upload = await prepareSkillUploadFromPath(dir);
+      const published = ingestTarArchive(
+        Buffer.from(upload.tarBase64!, "base64")
+      );
+      expect(published.map((f) => f.path).sort()).toEqual([
+        "SKILL.md",
+        "scripts/check.mjs",
+      ]);
+    }
+  );
 
-    const { body, source } = await buildCheckRequest({ target: dir });
-    expect(source).toBe("local-tree");
-    const files = "files" in body ? body.files : [];
-    expect(files).toHaveLength(2);
-    expect(files).toEqual(
-      expect.arrayContaining([
-        { path: "SKILL.md", content: "# Skill\n" },
-        { path: "scripts/run.sh", content: "echo hi\n" },
-      ])
+  it.each([
+    ["invalid UTF-8", Buffer.from([0xff]), /UTF-8/],
+    ["NUL", Buffer.from([0]), /UTF-8/],
+    ["oversize", Buffer.alloc(1024 * 1024 + 1), /inspection limit/],
+  ] as const)(
+    "stops before submitting a partial request for %s",
+    async (_, content, expected) => {
+      await writeFile(path.join(dir, "SKILL.md"), "# Inert");
+      await mkdir(path.join(dir, "node_modules"));
+      await writeFile(path.join(dir, "node_modules", "asset"), content);
+      const api = new AgentVouchApiClient("https://example.invalid");
+      const request = vi
+        .spyOn(api, "check")
+        .mockRejectedValue(new Error("unexpected upload"));
+      await expect(
+        checkSkill(api, { target: dir, failOn: "avoid" })
+      ).rejects.toThrow(expected);
+      expect(request).not.toHaveBeenCalled();
+    }
+  );
+
+  it("refuses symlinks at the root and inside dependencies", async () => {
+    await writeFile(path.join(dir, "SKILL.md"), "# Inert");
+    await mkdir(path.join(dir, "node_modules"));
+    const link = path.join(dir, "node_modules", "link");
+    await symlink(path.join(dir, "SKILL.md"), link);
+    await expect(buildCheckRequest({ target: dir })).rejects.toThrow(
+      /without links/
+    );
+    await expect(buildCheckRequest({ target: link })).rejects.toThrow(
+      /without links/
+    );
+  });
+
+  it("stops on Git metadata instead of submitting the repository history", async () => {
+    await writeFile(path.join(dir, "SKILL.md"), "# Inert");
+    await mkdir(path.join(dir, ".git"));
+    await expect(buildCheckRequest({ target: dir })).rejects.toThrow(
+      /Git metadata/
+    );
+  });
+
+  it("counts bundled files toward the API limit", async () => {
+    await writeFile(path.join(dir, "SKILL.md"), "# Inert");
+    await mkdir(path.join(dir, "node_modules"));
+    for (let i = 0; i < 200; ++i)
+      await writeFile(path.join(dir, "node_modules", String(i)), "");
+    await expect(buildCheckRequest({ target: dir })).rejects.toThrow(
+      /200 files/
     );
   });
 
@@ -273,5 +350,61 @@ describe("agentvouch check command output", () => {
     expect(stdout).toEqual([]);
     expect(stderr.join("\n")).toMatch(/tree_hash not found/);
     expect(process.exitCode).toBe(1);
+  });
+
+  const model = {
+    source: "model",
+    generated_by_model: true,
+    verdict: "review",
+    truncated: false,
+  };
+  it.each([
+    [undefined, "unavailable"],
+    [{ verdict: "unknown" }, "unavailable"],
+    [{ ...model, generated_by_model: false }, "unavailable"],
+    [{ ...model, verdict: "allow" }, "unavailable"],
+    [{ ...model, truncated: true }, "truncated"],
+    [
+      { ...model, source: "heuristic_prefilter", generated_by_model: false },
+      "heuristic",
+    ],
+  ] as const)(
+    "blocks backed author without the requested model evidence (%j)",
+    async (scan, status) => {
+      const { stdout } = await runCheck(
+        ["--skill", "example", "--require-scan", "--json"],
+        { recommended_action: "allow", scan }
+      );
+      expect(JSON.parse(stdout.join("\n"))).toMatchObject({
+        recommended_action: "allow",
+        blocked: true,
+        scan_status: status,
+        scan_required: true,
+      });
+      expect(process.exitCode).toBe(2);
+    }
+  );
+
+  it("accepts a cached untruncated model scan and retains the threshold", async () => {
+    const { stdout } = await runCheck(
+      ["--skill", "example", "--require-scan", "--fail-on", "review", "--json"],
+      {
+        recommended_action: "allow",
+        scan: { ...model, cached: true, generated: false },
+      }
+    );
+    expect(JSON.parse(stdout.join("\n"))).toMatchObject({
+      blocked: false,
+      scan_status: "model",
+    });
+    expect(process.exitCode).toBe(0);
+  });
+
+  it("still blocks avoid even with a model scan", async () => {
+    await runCheck(["--skill", "example", "--require-scan"], {
+      recommended_action: "avoid",
+      scan: { ...model, verdict: "avoid" },
+    });
+    expect(process.exitCode).toBe(2);
   });
 });

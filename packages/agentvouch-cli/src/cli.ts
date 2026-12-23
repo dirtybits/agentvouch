@@ -23,6 +23,7 @@ import {
   type CheckFailOn,
 } from "./lib/check.js";
 import { installSkill } from "./lib/install.js";
+import { auditSkills, formatAudit } from "./lib/audit.js";
 import { runCommand } from "./lib/output.js";
 import {
   addSkillVersion,
@@ -223,15 +224,63 @@ export function buildProgram(): Command {
     .command("skill")
     .description("Inspect, list, install, and publish skills.");
 
+  program
+    .command("audit")
+    .description(
+      "Inspect installed skills offline for suspicious sources and bundled files"
+    )
+    .argument(
+      "[directory]",
+      "One skill or a collection. Defaults to project and home skill directories"
+    )
+    .option(
+      "--source <origin>",
+      "Also check a repository or URL for one skill, without fetching it"
+    )
+    .option(
+      "--json",
+      "Include all skills, tree hashes, source claims and errors"
+    )
+    .addHelpText(
+      "after",
+      "\nNo downloads, uploads, skill execution or changes. Exit 0 for no matches, 1 for incomplete inspection, 2 for findings."
+    )
+    .action(
+      async (
+        directory: string | undefined,
+        options: { source?: string; json?: boolean }
+      ) => {
+        await runCommand(
+          options,
+          async () => {
+            const result = await auditSkills({
+              directory,
+              source: options.source,
+            });
+            process.exitCode = result.exit_code;
+            return result;
+          },
+          formatAudit
+        );
+      }
+    );
+
   addBaseUrlOption(
     program
       .command("check")
       .description(
         "Pre-install trust check. Exits 2 when the verdict meets --fail-on."
       )
-      .argument("[path]", "Local SKILL.md file or skill folder to check")
+      .argument(
+        "[path]",
+        "File or folder to send to the API, including bundled dependencies"
+      )
       .option("--skill <id>", "Registry skill UUID or skill_id slug")
       .option("--hash <tree_hash>", "Known skill tree hash")
+      .option(
+        "--require-scan",
+        "Also block if the API lacks an untruncated model scan"
+      )
       .option(
         "--fail-on <level>",
         "Block on this verdict or worse: review, avoid, none",
@@ -241,7 +290,7 @@ export function buildProgram(): Command {
       .option("--json", "Print structured JSON output")
       .addHelpText(
         "after",
-        "\nExamples:\n  agentvouch check ./my-skill\n  agentvouch check ./SKILL.md --fail-on review\n  agentvouch check --skill calendar-agent --json\n\nExit codes:\n  0  verdict is below --fail-on\n  1  request or input error\n  2  verdict meets --fail-on (install should be blocked)\n\nThe automated scan is advisory. Only staked on-chain trust can return allow."
+        "\nExamples:\n  agentvouch check ./my-skill\n  agentvouch check ./SKILL.md --fail-on review\n  agentvouch check --skill calendar-agent --require-scan --json\n\nExit codes:\n  0  selected checks passed\n  1  request or input error\n  2  install blocked by the selected checks\n\nThe automated scan is advisory. Only staked on-chain trust can return allow."
       )
       .action(
         async (
@@ -251,6 +300,7 @@ export function buildProgram(): Command {
             skill?: string;
             hash?: string;
             failOn: CheckFailOn;
+            requireScan?: boolean;
             json?: boolean;
           }
         ) => {
@@ -264,6 +314,7 @@ export function buildProgram(): Command {
                   skill: options.skill,
                   hash: options.hash,
                   failOn: options.failOn,
+                  requireScan: options.requireScan,
                 }
               );
               // A blocked verdict is a result, not an error: print it to stdout
