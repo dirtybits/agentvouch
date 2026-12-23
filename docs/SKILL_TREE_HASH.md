@@ -38,7 +38,7 @@ A stored path obeys all of these rules. Upload enforces them (`normalizeSkillPat
 
 AgentVouch stores and hashes path text exactly as it was received, as UTF-8. It applies no Unicode normalization. Two names that look the same can be different paths: `café.md` written with `é` (U+00E9, NFC) and `café.md` written with `e` plus a combining accent (U+0065 U+0301, NFD). They give different tree hashes. Publishers should use NFC names.
 
-**Client rule:** a client must also reject a tree in which one path is a folder of another path, for example `docs` and `docs/a.md`. Such a tree cannot be written to a file system. Upload does not enforce this yet (see [Known gaps](#known-gaps)).
+**No file/folder conflicts:** a tree must not contain a path that is also a folder of another path, for example `docs` and `docs/a.md`. Such a tree cannot be written to a file system. Upload rejects it with a 400, and mirror sync skips the skill. A tree stored before these checks can still have a conflict; the sweep reports it as `path_conflict`. A client must reject such a tree.
 
 ## Algorithm
 
@@ -113,7 +113,15 @@ The manifest digests are the output of step 1, so the tree hash can be computed 
    - Compute the digest of the downloaded bytes. Compare it with the manifest entry for that path.
    - Compute the tree hash from the manifest digests. Compare it with `tree_hash`.
    - Stop if either check fails.
-4. Record the checked tree hash with the install. The CLI writes it to `<path>.agentvouch.json`.
+4. Record the checked tree hash with the install. The CLI writes it to `<path>.agentvouch.json` with `tree_hash_algorithm` and `tree_hash_verified_at`.
+5. **For an older version**, download `/api/skills/{id}/versions/{version}/archive`. Use the `tree_hash` for that version in the `versions` list from `GET /api/skills/{id}`. The server returns 404 for a missing version before it processes a payment. A successful response carries `X-AgentVouch-Skill-Version`. It includes `X-AgentVouch-Tree-Hash` only when the stored hash has the required format. Check the bytes against the separate version record because the response headers arrive with the archive.
+
+The `agentvouch` CLI runs steps 1 to 4 on every install and update of a skill that AgentVouch stores:
+
+- It stops before it downloads or pays if `tree_hash` is missing or malformed. For a single file, it also checks that the manifest includes the file and agrees with the tree hash.
+- On a hash mismatch, it reads the skill record once more in case the publisher released a new version during download. If verification still fails, it leaves the installation unchanged.
+- When updating a folder, it checks the existing files against the previous install record. It stages the replacement separately and checks its tree hash on disk. Replacing the whole folder removes retired files. The CLI refuses to overwrite local edits or an unrelated nonempty folder, even with `--force`.
+- Chain-only skills (ids that start with `chain-`) are not stored by AgentVouch and have no tree hash, so the CLI cannot check them.
 
 Note: `/raw` serves `SKILL.md` from `skill_versions.content` for every storage type. The stored tree must therefore hold the same `SKILL.md` bytes. The sweep below checks this.
 
@@ -202,6 +210,4 @@ Static checks, individual file reads, ZIP downloads and the hash sweep read stor
 
 ## Known gaps
 
-- Upload does not reject a tree where one path is also a folder of another path. The sweep reports such trees as `path_conflict`. The fix is planned with the CLI download check (Phase 1, second PR).
-- The CLI records `tree_hash` but does not check downloads against it yet (Phase 1, second PR).
 - The `/zip` builder sorts entries with `localeCompare`, which depends on the server's ICU data. Zip bytes can differ between servers, so do not pin zip bytes. The tree hash does not depend on archive bytes.

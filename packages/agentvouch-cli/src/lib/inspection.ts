@@ -2,6 +2,7 @@ import { isUtf8 } from "node:buffer";
 import { constants } from "node:fs";
 import { lstat, open, opendir } from "node:fs/promises";
 import path from "node:path";
+import { DOWNLOAD_TREE_CAPS } from "./archive.js";
 import { CliError } from "./errors.js";
 
 // Limit reads during traversal. Offline audits can cover larger installations
@@ -9,6 +10,12 @@ import { CliError } from "./errors.js";
 const MIB = 1024 * 1024;
 const LIMITS = {
   check: { files: 200, bytes: 5 * MIB, file: MIB, entries: 1024 },
+  install: {
+    files: DOWNLOAD_TREE_CAPS.maxFiles,
+    bytes: DOWNLOAD_TREE_CAPS.maxBytes,
+    file: MIB,
+    entries: 8192,
+  },
   audit: { files: 4096, bytes: 32 * MIB, file: 16 * MIB, entries: 8192 },
 };
 const MAX_DEPTH = 64;
@@ -94,7 +101,7 @@ export async function inspectSkill(
     if (files.length >= limits.files)
       throw new CliError(`Skill exceeds ${limits.files} files.`);
     const cap =
-      mode === "check" && name === "SKILL.md" ? 256 * 1024 : limits.file;
+      mode !== "audit" && name === "SKILL.md" ? 256 * 1024 : limits.file;
     const bytes = await readRegularFile(
       absolute,
       Math.min(cap, limits.bytes - totalBytes)

@@ -159,7 +159,12 @@ curl -sL https://agentvouch.xyz/api/skills/{id}/zip -o skill.zip
 
 # Or fetch an individual file from the tree
 curl -sL 'https://agentvouch.xyz/api/skills/{id}/raw?path=scripts/run.sh' -o scripts/run.sh
+
+# Or download one specific (older) version as an archive
+curl -sL https://agentvouch.xyz/api/skills/{id}/versions/{version}/archive -o skill-v2.tar
 ```
+
+**Check what you downloaded.** Read `tree_hash` and `files` from `GET /api/skills/{id}`. For a specific version, use its entry in `versions`. Recompute the hash from the downloaded files. Stop if the published hash is missing or the values differ. See [the tree hash algorithm and test vectors](https://github.com/dirtybits/agentvouch/blob/main/docs/SKILL_TREE_HASH.md). The CLI checks stored skills on install and update. It leaves the installation unchanged on a mismatch and refuses to replace a locally edited skill folder. Chain-only skills (IDs that start with `chain-`) have no tree hash. A matching hash confirms the files match the published record. Review the contents before execution.
 
 Single-file skills remain valid. Multi-file skills use a canonical tree (`SKILL.md` plus optional `scripts/`, `references/`, and `assets/`) and expose a deterministic `tree_hash` so agents can cache and verify the folder across storage backends. Free listings use `0` USDC and download directly. Paid marketplace listings must preserve protocol economics:
 
@@ -576,6 +581,7 @@ The repo must be public — content is fetched over `raw.githubusercontent.com`.
 | Check for repo updates | `GET`    | `/api/skills/{id}/update?installed_version=`                   | None                                                                                                                                                                                                                                  |
 | Download SKILL.md/file | `GET`    | `/api/skills/{id}/raw?path=`                                   | `X-AgentVouch-Auth` for paid entitlements and bridge requirements, `listing-required` for unlinked paid repo skills, direct download for free skills; successful repo downloads increment aggregate counts and write a download event |
 | Download skill archive | `GET`    | `/api/skills/{id}/archive`                                     | Same entitlement checks as `/raw`; returns the canonical tree tar and records the successful archive download                                                                                                                         |
+| Download a version     | `GET`    | `/api/skills/{id}/versions/{version}/archive`                  | Same entitlement checks as `/archive`. A missing version returns 404 before payment. Success records the download and returns `X-AgentVouch-Skill-Version` and, when valid, `X-AgentVouch-Tree-Hash`. |
 | Download skill zip     | `GET`    | `/api/skills/{id}/zip`                                         | Same entitlement checks as `/raw`; returns a browser-friendly zip generated from the canonical tree and records the successful archive download                                                                                       |
 | Record install         | `POST`   | `/api/skills/{id}/install`                                     | Wallet signature; records an attributed install event                                                                                                                                                                                 |
 | Publish skill          | `POST`   | `/api/skills`                                                  | GitHub/session auth for free unverified listings; wallet signature for paid protocol listings                                                                                                                                         |

@@ -1205,7 +1205,8 @@ function handleUnpricedSkill(
 
 export async function resolveSkillAccess(
   request: NextRequest,
-  id: string
+  id: string,
+  requestedVersion?: number
 ): Promise<SkillAccessResult> {
   if (id.startsWith(CHAIN_PREFIX)) {
     return accessDenied(
@@ -1220,6 +1221,7 @@ export async function resolveSkillAccess(
     return accessDenied(new NextResponse("Skill not found", { status: 404 }));
   }
 
+  // Select the bytes to deliver before any access path can settle a payment.
   await initializeDatabase();
   const rows = await sql()<RawSkillContentRow>`
     SELECT
@@ -1246,11 +1248,17 @@ export async function resolveSkillAccess(
     FROM skill_versions sv
     JOIN skills s ON s.id = sv.skill_id
     WHERE s.id = ${id}::uuid
+      AND sv.version = COALESCE(${
+        requestedVersion ?? null
+      }::integer, sv.version)
     ORDER BY sv.version DESC
     LIMIT 1
   `;
 
-  if (rows.length === 0) {
+  if (
+    !rows[0] ||
+    (requestedVersion !== undefined && rows[0].version !== requestedVersion)
+  ) {
     return accessDenied(new NextResponse("Skill not found", { status: 404 }));
   }
 

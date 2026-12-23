@@ -277,6 +277,37 @@ export function buildSkillManifest(
   }));
 }
 
+/**
+ * Pairs where one path is also a folder of another path, for example "docs"
+ * and "docs/a.md". Such a tree cannot be written to a file system
+ * (docs/SKILL_TREE_HASH.md, path rules).
+ */
+export function findTreePathConflicts(
+  paths: readonly string[]
+): Array<{ path: string; folderOf: string }> {
+  const seen = new Set(paths);
+  const conflicts: Array<{ path: string; folderOf: string }> = [];
+  for (const filePath of seen) {
+    const parts = filePath.split("/");
+    for (let index = 1; index < parts.length; index += 1) {
+      const prefix = parts.slice(0, index).join("/");
+      if (seen.has(prefix)) {
+        conflicts.push({ path: prefix, folderOf: filePath });
+      }
+    }
+  }
+  return conflicts;
+}
+
+export function assertNoTreePathConflicts(paths: readonly string[]): void {
+  const [conflict] = findTreePathConflicts(paths);
+  if (conflict) {
+    throw new Error(
+      `Skill tree path "${conflict.path}" is both a file and a folder (${conflict.folderOf})`
+    );
+  }
+}
+
 export function computeTreeHash(
   filesOrManifest: Array<{ path: string; bytes?: Buffer; sha256?: string }>
 ): string {
@@ -539,6 +570,7 @@ export async function putSkillTree(
   caps?: TreeCaps
 ): Promise<SkillTreeStoreResult> {
   const tree = prepareSkillTree(files, caps);
+  assertNoTreePathConflicts(tree.manifest.map((file) => file.path));
   await put(getBlobArchivePath(tree.treeHash), tree.archiveBytes, {
     access: "private",
     allowOverwrite: true,
@@ -563,7 +595,9 @@ export const STORED_TREE_READ_CAPS: TreeCaps = MIRROR_CAPS;
 export function prepareSkillTreeForMirror(
   files: SkillTreeInputFile[]
 ): SkillTreeStoreResult {
-  return prepareSkillTree(files, MIRROR_CAPS);
+  const tree = prepareSkillTree(files, MIRROR_CAPS);
+  assertNoTreePathConflicts(tree.manifest.map((file) => file.path));
+  return tree;
 }
 
 export async function putSkillTreeForMirror(
