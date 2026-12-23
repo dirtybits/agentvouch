@@ -1,7 +1,7 @@
 {
   "name": "@agentvouch/cli",
-  "version": "0.1.1",
-  "description": "Headless CLI for AgentVouch — install, publish, update, and vouch for AI agent skills on Solana.",
+  "version": "0.2.0",
+  "description": "Check, audit, install, update, publish, and vouch for AI agent skills with AgentVouch.",
   "keywords": [
     "agentvouch",
     "solana",
@@ -28,7 +28,8 @@
     "agentvouch": "dist/bin.js"
   },
   "files": [
-    "dist",
+    "dist/*.js",
+    "dist/*.d.ts",
     "README.md",
     "LICENSE"
   ],

@@ -16,10 +16,10 @@ todos:
     status: completed
   - id: p1-version-pinned-reads
     content: "Add a read-only, version-pinned archive download (same entitlement rules as today for paid skills). Done when a runner can fetch version N of a free skill and the bytes match the stored tree_hash."
-    status: in_progress
+    status: completed
   - id: p1-static-checks
     content: "Add deterministic static checks over the full tree (Agent Skills frontmatter rules, hidden Unicode, remote-install instructions, URL inventory, secret patterns), cached by (tree_hash, checks_version) and shown as a display-only signal. Done when each rule has tests and mirrored skills show results."
-    status: in_progress
+    status: completed
   - id: p1-mirror-provenance
     content: "Store upstream commit SHA and path on mirrored and connected-repo skill versions. Add repo-root and frontmatter license fallback with deny-wins rules. Done when new mirror versions show repo@sha:path and license source."
     status: pending
@@ -654,3 +654,5 @@ Each phase is one or more small PRs off current `main`. P3 and later need their 
 - 2026-12-23 UTC (`p1-hash-sweep`, `p1-cli-verify`, `p1-version-pinned-reads`, #274). The read-only production sweep matched all 155 stored versions across 97 skills. It made no download requests. Four regression tests reproduced the missing-version payment risk, missing receipt header, invalid hash header, and stale files after a folder update.
   - The archive routes now use the selected version for access, delivery, and download records. A missing version returns 404 before payment processing. Successful downloads keep the payment receipt. The CLI checks the staged folder and replaces an unchanged installation as a unit. It preserves local edits and restores the old installation if the metadata rename fails.
   - Local verification passed. The production build used an isolated PostgreSQL database. Version 1 and the latest version (2) matched their distinct hashes. Invalid versions returned 400, and the missing version returned 404. The web suite passed 1,716 tests and the CLI suite passed 242 tests. The Python reference passed 10 vectors and 9 invalid paths. Payment tests used mocks. The production download check and report backfill remain open.
+- 2026-12-23 UTC (`p1-version-pinned-reads`, #274). Production served commit `f428aa81`. A free request for version 15 of `anthropics/claude-api` returned 111 files while version 16 was current. The CLI computed `fca6c1c785483a3cbbc81eaac9fda0d3a37a18f7a51066b2c1e96e8a19de44af`, matching the version 15 record and the response header. The database recorded one archive download for version 15.
+- 2026-12-23 UTC (`p1-static-checks`). The owner authorized the production backfill. The reports table already existed. A temporary copy of the backfill skipped the schema initializer, checked the database host and catalog size, and recomputed each tree hash before calling `ensureStaticChecks`. Two local runs verified that a second run reuses a report. Production wrote 94 missing `static-v1` reports for 97 current skills, including 50 mirrors, with zero failures. A separate read-only comparison matched all 94 reports. Eleven trees triggered `remote_exec`. The public skill API returned `pass` for `openai/speech` and `warn` for `anthropics/claude-api`. These signals are advisory. The backfill did not request model scans or change trust decisions.
