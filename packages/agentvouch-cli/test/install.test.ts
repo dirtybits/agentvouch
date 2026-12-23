@@ -1,10 +1,20 @@
-import { access, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Keypair } from "@solana/web3.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentVouchApiClient } from "../src/lib/http.js";
 import { installSkill } from "../src/lib/install.js";
+import { updateSkill } from "../src/lib/update.js";
 import { AgentVouchSolanaClient } from "../src/lib/solana.js";
 import { buildTarArchive } from "../src/lib/archive.js";
 import { sha256Hex, treeHashFromFiles } from "../src/lib/integrity.js";
@@ -417,7 +427,7 @@ describe("installSkill", () => {
 
     function install(
       out: string,
-      extra: Partial<{ tree: boolean; dryRun: boolean }> = {}
+      extra: Partial<{ tree: boolean; dryRun: boolean; force: boolean }> = {}
     ) {
       return installSkill({
         id: SKILL_ID,
@@ -450,6 +460,186 @@ describe("installSkill", () => {
       // One re-read in case a new version was published mid-download.
       expect(getSkill).toHaveBeenCalledTimes(2);
     });
+
+    function archive(files: Record<string, string>) {
+      return {
+        ok: true,
+        status: 200,
+        archive: buildTarArchive(
+          Object.entries(files).map(([path, text]) => ({
+            path,
+            content: Buffer.from(text),
+          }))
+        ),
+      };
+    }
+
+    it("removes retired managed files when updating a verified folder", async ({
+      onTestFinished,
+    }) => {
+      const dir = await mkdtemp(path.join(os.tmpdir(), "agentvouch-update-"));
+      onTestFinished(() => rm(dir, { recursive: true, force: true }));
+      const out = path.join(dir, "fixture");
+      const first = { "SKILL.md": "# First", "retired-helper.txt": "old" };
+      const second = { "SKILL.md": "# Second", "current.txt": "new" };
+      vi.spyOn(AgentVouchApiClient.prototype, "getSkill")
+        .mockResolvedValueOnce(
+          freeSkill({ current_version: 1, ...published(first) })
+        )
+        .mockResolvedValueOnce(
+          freeSkill({ current_version: 2, ...published(second) })
+        );
+      vi.spyOn(AgentVouchApiClient.prototype, "downloadArchive")
+        .mockResolvedValueOnce(archive(first))
+        .mockResolvedValueOnce(archive(second));
+      vi.spyOn(
+        AgentVouchApiClient.prototype,
+        "checkSkillUpdate"
+      ).mockResolvedValue({
+        id: SKILL_ID,
+        skill_slug: "calendar-agent",
+        source: "repo",
+        status: "update_available",
+        installed_version: 1,
+        latest_version: 2,
+        latest_updated_at: new Date().toISOString(),
+        on_chain_address: null,
+        requires_purchase: false,
+        listing_changed: false,
+      });
+
+      await install(out, { tree: true });
+      expect(await exists(path.join(out, "retired-helper.txt"))).toBe(true);
+      const result = await updateSkill({
+        file: out,
+        baseUrl: "https://example.invalid",
+        rpcUrl: "https://example.invalid",
+      });
+      expect(result.ok).toBe(true);
+      const metadata = JSON.parse(await readFile(result.metadataPath, "utf8"));
+      expect(metadata.tree_hash).toBe(published(second).tree_hash);
+      expect(metadata.tree_hash_verified_at).toEqual(expect.any(String));
+      expect((await readdir(out)).sort()).toEqual(Object.keys(second).sort());
+      expect((await readdir(dir)).sort()).toEqual([
+        "fixture",
+        "fixture.agentvouch.json",
+      ]);
+    });
+
+    it.for(["edit", "extra", "link", "unmanaged"])(
+      "protects a folder with a local %s before another download",
+      async (change, { onTestFinished }) => {
+        const dir = await mkdtemp(
+          path.join(os.tmpdir(), "agentvouch-preserve-")
+        );
+        onTestFinished(() => rm(dir, { recursive: true, force: true }));
+        const out = path.join(dir, "fixture");
+        const skill = { "SKILL.md": "# Original", "docs/notes.md": "old" };
+        vi.spyOn(AgentVouchApiClient.prototype, "getSkill").mockResolvedValue(
+          freeSkill(published(skill))
+        );
+        const download = vi
+          .spyOn(AgentVouchApiClient.prototype, "downloadArchive")
+          .mockResolvedValue(archive(skill));
+        if (change === "unmanaged") {
+          await mkdir(out);
+        } else {
+          await install(out);
+        }
+        const file = path.join(
+          out,
+          change === "edit" ? "docs/notes.md" : "local.txt"
+        );
+        if (change === "link") {
+          await symlink(path.join(out, "SKILL.md"), file);
+        } else {
+          await writeFile(file, "my changes");
+        }
+        download.mockClear();
+        await expect(install(out, { force: true })).rejects.toThrow(
+          /local changes|without links|Cannot verify/
+        );
+        expect(download).not.toHaveBeenCalled();
+        expect(await readFile(file, "utf8")).toBe(
+          change === "link" ? "# Original" : "my changes"
+        );
+      }
+    );
+
+    it("restores a nested edit made while the update downloads", async ({
+      onTestFinished,
+    }) => {
+      const dir = await mkdtemp(path.join(os.tmpdir(), "agentvouch-race-"));
+      onTestFinished(() => rm(dir, { recursive: true, force: true }));
+      const out = path.join(dir, "fixture");
+      const file = path.join(out, "docs/notes.md");
+      const first = { "SKILL.md": "# Original", "docs/notes.md": "old" };
+      const second = { "SKILL.md": "# New" };
+      vi.spyOn(AgentVouchApiClient.prototype, "getSkill")
+        .mockResolvedValueOnce(freeSkill(published(first)))
+        .mockResolvedValueOnce(freeSkill(published(second)));
+      vi.spyOn(AgentVouchApiClient.prototype, "downloadArchive")
+        .mockResolvedValueOnce(archive(first))
+        .mockImplementationOnce(async () => {
+          await writeFile(file, "changed during download");
+          return archive(second);
+        });
+      const { metadataPath } = await install(out);
+      const originalMetadata = await readFile(metadataPath, "utf8");
+      await expect(install(out, { force: true })).rejects.toThrow(
+        "local changes"
+      );
+      expect(await readFile(file, "utf8")).toBe("changed during download");
+      expect(await readFile(metadataPath, "utf8")).toBe(originalMetadata);
+      expect((await readdir(dir)).sort()).toEqual([
+        "fixture",
+        "fixture.agentvouch.json",
+      ]);
+    });
+
+    it.for(["file", "metadata"])(
+      "refuses to write through a %s link",
+      async (target, { onTestFinished }) => {
+        const dir = await mkdtemp(path.join(os.tmpdir(), "agentvouch-link-"));
+        onTestFinished(() => rm(dir, { recursive: true, force: true }));
+        const out = path.join(dir, "SKILL.md");
+        const other = path.join(dir, "other");
+        await writeFile(other, "preserve");
+        await symlink(
+          other,
+          target === "file" ? out : `${out}.agentvouch.json`
+        );
+        vi.spyOn(AgentVouchApiClient.prototype, "getSkill").mockResolvedValue(
+          freeSkill(published({ "SKILL.md": "# Skill" }))
+        );
+        const download = vi.spyOn(AgentVouchApiClient.prototype, "downloadRaw");
+        await expect(install(out, { force: true })).rejects.toThrow(
+          "without links"
+        );
+        expect(download).not.toHaveBeenCalled();
+        expect(await readFile(other, "utf8")).toBe("preserve");
+      }
+    );
+
+    it.each(["invalid", "a".repeat(64)])(
+      "rejects an invalid or conflicting file hash before payment",
+      async (hash) => {
+        vi.spyOn(AgentVouchApiClient.prototype, "getSkill").mockResolvedValue(
+          freeSkill({
+            ...published({ "SKILL.md": "# Skill" }),
+            price_usdc_micros: "1000000",
+            tree_hash: hash,
+          })
+        );
+        const download = vi.spyOn(AgentVouchApiClient.prototype, "downloadRaw");
+        await expect(
+          install(path.join(os.tmpdir(), "agentvouch-hash-test.md"), {
+            dryRun: true,
+          })
+        ).rejects.toThrow("Nothing was downloaded or paid");
+        expect(download).not.toHaveBeenCalled();
+      }
+    );
 
     it("refuses an archive with an extra file and creates no output folder", async () => {
       const { tempDir } = await createKeypairFile();

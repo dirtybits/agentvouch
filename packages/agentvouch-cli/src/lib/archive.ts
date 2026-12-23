@@ -54,6 +54,7 @@ function normalizeSkillPath(filePath: string): string {
     normalized === "." ||
     normalized === ".." ||
     normalized.startsWith("../") ||
+    /^[a-z]:/i.test(normalized) ||
     path.posix.isAbsolute(normalized)
   ) {
     throw new CliError(`Invalid skill file path "${filePath}".`);
@@ -238,7 +239,15 @@ export function ingestTarArchive(
 
     const name = readString(header, 0, 100);
     const prefix = readString(header, 345, 155);
-    const filePath = normalizeSkillPath(prefix ? `${prefix}/${name}` : name);
+    const rawPath = prefix ? `${prefix}/${name}` : name;
+    const filePath = normalizeSkillPath(rawPath);
+    if (
+      filePath !== rawPath ||
+      rawPath !== rawPath.trim() ||
+      rawPath.endsWith("/")
+    ) {
+      throw new CliError(`Invalid skill file path ${JSON.stringify(rawPath)}.`);
+    }
     const size = readOctal(header, 124, 12);
     totalBytes += size;
     if (files.length + 1 > caps.maxFiles) {
@@ -303,7 +312,8 @@ export async function writeSkillFilesToDirectory(
   for (const file of files) {
     const targetPath = path.join(outputDir, ...file.path.split("/"));
     await mkdir(path.dirname(targetPath), { recursive: true });
-    await writeFile(targetPath, file.content);
+    // Reject aliases on file systems that fold case or normalize Unicode.
+    await writeFile(targetPath, file.content, { flag: "wx" });
   }
 
   return files.length;

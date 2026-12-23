@@ -4,16 +4,11 @@ import { wrapFetchWithPayment, x402Client, x402HTTPClient } from "@x402/fetch";
 import { ExactSvmScheme, toClientSvmSigner } from "@x402/svm";
 import type { AuthPayload } from "@agentvouch/protocol";
 import { CliError } from "./errors.js";
-import {
-  assertWritableOutputPath,
-  writeBytesFile,
-  writeUtf8File,
-} from "./fs.js";
+import { prepareInstall } from "./fs.js";
 import { type SkillRecord, AgentVouchApiClient } from "./http.js";
 import {
   buildInstalledSkillMetadata,
   getInstallMetadataPath,
-  writeInstalledSkillMetadata,
 } from "./metadata.js";
 import { createDownloadAuthPayload, loadKeypair } from "./signer.js";
 import { AgentVouchSolanaClient } from "./solana.js";
@@ -22,10 +17,10 @@ import {
   ingestTarArchive,
   isDirectoryLikeOutput,
   type SkillTreeInputFile,
-  writeSkillFilesToDirectory,
 } from "./archive.js";
 import {
   TreeHashMismatchError,
+  treeHashFromDigests,
   verifySingleFile,
   verifyTreeFiles,
 } from "./integrity.js";
@@ -102,12 +97,25 @@ function assertDownloadCanBeVerified(
       `Skill ${id} has no published tree_hash, so the CLI cannot check the download. Nothing was downloaded or paid.`
     );
   }
-  if (
-    kind === "raw" &&
-    !skill.files?.some((file) => file.path === "SKILL.md")
-  ) {
+  const digest = /^[0-9a-f]{64}$/;
+  if (!digest.test(skill.tree_hash)) {
+    throw new CliError(
+      `Skill ${id} has an invalid tree_hash. Nothing was downloaded or paid.`
+    );
+  }
+  if (kind !== "raw") return;
+  if (!skill.files?.some((file) => file.path === "SKILL.md")) {
     throw new CliError(
       `The published file list for skill ${id} has no entry for SKILL.md, so the CLI cannot check the download. Nothing was downloaded or paid.`
+    );
+  }
+  if (
+    skill.files.some((file) => !digest.test(file.sha256)) ||
+    new Set(skill.files.map((file) => file.path)).size !== skill.files.length ||
+    treeHashFromDigests(skill.files) !== skill.tree_hash
+  ) {
+    throw new CliError(
+      `Skill ${id} has an invalid file list or a conflicting tree_hash. Nothing was downloaded or paid.`
     );
   }
 }
@@ -166,6 +174,7 @@ async function verifyDownload(
     if (!(error instanceof TreeHashMismatchError)) throw error;
     const latest = await api.getSkill(id);
     if (!latest.tree_hash || latest.tree_hash === skill.tree_hash) throw error;
+    assertDownloadCanBeVerified(kind, latest, id);
     return {
       verified: verifyDownloadAgainst(kind, download, latest, id),
       skill: latest,
@@ -179,8 +188,7 @@ async function completeDownload(
     api: AgentVouchApiClient;
     id: string;
     kind: InstallKind;
-    outputPath: string;
-    dryRun: boolean;
+    writeInstall: Awaited<ReturnType<typeof prepareInstall>> | null;
     skill: SkillRecord;
   },
   download: DownloadResult
@@ -192,21 +200,14 @@ async function completeDownload(
     download,
     context.skill
   );
-  if (context.dryRun) {
+  if (!context.writeInstall) {
     return { filesWritten: null, treeHash: verified.treeHash };
   }
 
-  let filesWritten: number | null = null;
-  if (verified.kind === "archive") {
-    filesWritten = await writeSkillFilesToDirectory(
-      context.outputPath,
-      verified.files
-    );
-  } else {
-    await writeBytesFile(context.outputPath, verified.bytes);
-  }
-  await writeInstalledSkillMetadata(
-    context.outputPath,
+  const filesWritten =
+    verified.kind === "archive" ? verified.files.length : null;
+  await context.writeInstall(
+    verified.kind === "archive" ? verified.files : verified.bytes,
     buildInstalledSkillMetadata(context.id, skill, {
       installedFormat: context.kind === "archive" ? "tree" : "file",
       verifiedTreeHash: verified.treeHash,
@@ -281,19 +282,23 @@ export async function installSkill(input: InstallSkillInput) {
   const metadataPath = getInstallMetadataPath(outputPath);
   const installKind = resolveInstallKind(skill, outputPath, input.tree);
 
-  if (!input.dryRun) {
-    await assertWritableOutputPath(outputPath, input.force);
-  }
-
   const isChainOnly =
     skill.source === "chain" || input.id.startsWith("chain-") || !skill.id;
 
+  const writeInstall = input.dryRun
+    ? null
+    : await prepareInstall(
+        outputPath,
+        input.id,
+        !isChainOnly && installKind === "archive",
+        input.force
+      );
+
   if (isChainOnly) {
     const content = await resolveChainSkillContent(skill, api);
-    if (!input.dryRun) {
-      await writeUtf8File(outputPath, content);
-      await writeInstalledSkillMetadata(
-        outputPath,
+    if (writeInstall) {
+      await writeInstall(
+        Buffer.from(content, "utf8"),
         buildInstalledSkillMetadata(input.id, skill, {
           installedFormat: "file",
         })
@@ -330,13 +335,13 @@ export async function installSkill(input: InstallSkillInput) {
     api,
     id: input.id,
     kind: installKind,
-    outputPath,
+    writeInstall,
     skill,
   };
 
   if (initialDownload.ok && hasDownloadPayload(installKind, initialDownload)) {
     const { filesWritten, treeHash } = await completeDownload(
-      { ...downloadContext, dryRun: !!input.dryRun },
+      downloadContext,
       initialDownload
     );
     return {
@@ -421,7 +426,7 @@ export async function installSkill(input: InstallSkillInput) {
 
     if (signedDownload.ok && hasDownloadPayload(installKind, signedDownload)) {
       const { filesWritten, treeHash } = await completeDownload(
-        { ...downloadContext, dryRun: false },
+        downloadContext,
         signedDownload
       );
 
@@ -484,7 +489,7 @@ export async function installSkill(input: InstallSkillInput) {
     }
 
     const { filesWritten, treeHash } = await completeDownload(
-      { ...downloadContext, dryRun: false },
+      downloadContext,
       paidDownload
     );
 
@@ -559,7 +564,7 @@ export async function installSkill(input: InstallSkillInput) {
   }
 
   const { filesWritten, treeHash } = await completeDownload(
-    { ...downloadContext, dryRun: false },
+    downloadContext,
     signedDownload
   );
 

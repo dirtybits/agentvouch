@@ -171,24 +171,30 @@ review. The CLI does not update this snapshot over the network.
 
 ### Download checks
 
-`skill install` and `skills update` check each download before they write
-anything:
+`skill install` and `skills update` check each download before they replace
+the installed files.
 
 - For a skill folder, the CLI recomputes the tree hash (`agentvouch-tree-v1`,
   see [docs/SKILL_TREE_HASH.md](https://github.com/dirtybits/agentvouch/blob/main/docs/SKILL_TREE_HASH.md))
   and compares it with the published `tree_hash`.
 - For a single `SKILL.md`, it compares the file's SHA-256 with the published
   file list, and checks that list against `tree_hash`.
-- If the skill has no published tree hash, the CLI stops before it downloads or
-  pays.
-- If a check fails after the download, the CLI writes nothing and exits with an
-  error. For a paid skill your access is kept, so you can run the command again.
+- The CLI stops before download or payment if the tree hash is missing or
+  invalid. A single-file install also requires a matching file list.
+- If the downloaded bytes differ, the CLI checks once for a newer version.
+  If the bytes still differ, it leaves the installation unchanged. You can
+  retry a paid download with your existing access.
+- For folder updates, the CLI stages the complete replacement and checks the
+  files on disk. This removes files that the publisher retired. Even with
+  `--force`, the CLI stops if a nonempty folder lacks matching install
+  metadata or contains local changes. Save your edits and install to a new
+  folder in that case.
 - On success, `<path>.agentvouch.json` records `tree_hash`,
   `tree_hash_algorithm`, and `tree_hash_verified_at`.
 
 Chain-only skills (ids that start with `chain-`) have no tree hash, so the CLI
-cannot check them. A matching hash proves that the bytes did not change. It
-does not prove that the skill is safe.
+cannot check them. A matching hash confirms that the bytes match the published
+record. Review the skill before you let an agent run it.
 
 ### Agents
 

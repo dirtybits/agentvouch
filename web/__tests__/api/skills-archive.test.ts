@@ -76,6 +76,7 @@ describe("GET /api/skills/[id]/archive", () => {
     mockResolveSkillAccess.mockResolvedValue({
       ok: true,
       skill: ENTITLED_SKILL,
+      headers: { "PAYMENT-RESPONSE": "encoded-payment-response" },
     });
 
     const res = await GET(makeRequest(), {
@@ -83,6 +84,10 @@ describe("GET /api/skills/[id]/archive", () => {
     });
 
     expect(res.status).toBe(200);
+    expect(res.headers.get("payment-response")).toBe(
+      "encoded-payment-response"
+    );
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.get("content-type")).toBe("application/x-tar");
     expect(res.headers.get("content-disposition")).toContain(
       `${VALID_TREE_HASH}.tar`

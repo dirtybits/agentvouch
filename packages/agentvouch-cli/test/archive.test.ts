@@ -26,6 +26,8 @@ describe("skill archive path normalization guard", () => {
       ".",
       "/etc/passwd",
       "/usr/bin",
+      "C:/outside.txt",
+      "D:\\outside.txt",
       "a/../b/../../x",
       "a/../../",
       "./..",
@@ -253,6 +255,21 @@ describe("download limits", () => {
       maxFiles: 512,
       maxBytes: 8 * 1024 * 1024,
     });
+  });
+
+  it.each([
+    "a/../notes",
+    "./notes",
+    "a//b",
+    "C:/outside.txt",
+    "a\\b",
+    "notes ",
+    "a/",
+  ])("rejects a noncanonical path in a downloaded tree: %s", (name) => {
+    const archive = tarOf([file("SKILL.md", 0), file(name, 0)]);
+    expect(() => ingestTarArchive(archive, DOWNLOAD_TREE_CAPS)).toThrow(
+      CliError
+    );
   });
 
   it("writes already-checked files with writeSkillFilesToDirectory", async () => {

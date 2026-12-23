@@ -10,7 +10,7 @@ todos:
     status: completed
   - id: p1-hash-sweep
     content: "Add a read-only script that recomputes tree_hash from served bytes for every public skill version and lists mismatches. Done when production shows zero mismatches, or each mismatch has a recorded fix."
-    status: in_progress
+    status: completed
   - id: p1-cli-verify
     content: "Make agentvouch skill install and update recompute the tree hash after download and stop on mismatch. Also reject trees where a path is both a file and a folder (at upload in normalizeSkillTreeFiles, and at install). Done when tampered-download tests fail the install, clean installs pass, and the CLI passes the shared tree-hash vectors."
     status: completed
@@ -651,3 +651,6 @@ Each phase is one or more small PRs off current `main`. P3 and later need their 
   - Done when: each rule has tests (done). "Mirrored skills show results" needs a deploy and one backfill run, so the todo stays in progress.
   - Verified: `format:check`, lint, web and CLI typecheck, web Vitest (165 files, 1,660 tests), CLI Vitest (17 files, 137 tests), and the Python vectors. Mutation checks: treating `||` as a pipe, running the archive check before the text checks, keeping a leading byte order mark, and the old flag-emoji rule each make a test fail. `next build --webpack` compiled and ran TypeScript, then stopped at the `/sitemap.xml` prerender without `DATABASE_URL`. Not verified: the backfill has not run on production.
 - 2026-12-22 (`p1-static-checks`): The read-only catalog check skipped two mirrors at the upload limits. Moved the stored archive reader limits from #274 into #275. The same reader covered 94 distinct trees from 97 current skills in a dry run. No reports were written. The hash sweep on #274 matched all 155 versions. The version download route and CLI update changes in #274 still need separate fixes.
+- 2026-12-23 UTC (`p1-hash-sweep`, `p1-cli-verify`, `p1-version-pinned-reads`, #274). The read-only production sweep matched all 155 stored versions across 97 skills. It made no download requests. Four regression tests reproduced the missing-version payment risk, missing receipt header, invalid hash header, and stale files after a folder update.
+  - The archive routes now use the selected version for access, delivery, and download records. A missing version returns 404 before payment processing. Successful downloads keep the payment receipt. The CLI checks the staged folder and replaces an unchanged installation as a unit. It preserves local edits and restores the old installation if the metadata rename fails.
+  - Local verification passed. The production build used an isolated PostgreSQL database. Version 1 and the latest version (2) matched their distinct hashes. Invalid versions returned 400, and the missing version returned 404. The web suite passed 1,716 tests and the CLI suite passed 242 tests. The Python reference passed 10 vectors and 9 invalid paths. Payment tests used mocks. The production download check and report backfill remain open.

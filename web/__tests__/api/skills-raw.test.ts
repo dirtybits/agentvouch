@@ -150,6 +150,7 @@ vi.mock("@/lib/buyerAccessGrants", () => ({
 }));
 
 import { GET } from "@/app/api/skills/[id]/raw/route";
+import { GET as getVersionArchive } from "@/app/api/skills/[id]/versions/[version]/archive/route";
 import { initializeDatabase, sql } from "@/lib/db";
 import { fetchOnChainSkillListing, getOnChainUsdcPrice } from "@/lib/onchain";
 import { verifyWalletSignature, buildDownloadRawMessage } from "@/lib/auth";
@@ -774,6 +775,85 @@ describe("GET /api/skills/[id]/raw", () => {
     expect(res.status).toBe(402);
     expect(mockBuildBaseX402Requirement).toHaveBeenCalled();
     expect(mockRecordUsdcReceipt).not.toHaveBeenCalled();
+  });
+
+  it("rejects a missing archive version before calling the payment relay", async () => {
+    const id = BASE_USDC_SKILL_ID;
+    const version = "99";
+    const dbQuery = vi.fn(
+      async (_query: TemplateStringsArray, ...values: unknown[]) =>
+        values.includes(Number(version)) || values.includes(version)
+          ? []
+          : [BASE_USDC_SKILL]
+    );
+    mockSql.mockReturnValue(dbQuery);
+    mockDecodePaymentHeader.mockReturnValue({
+      x402Version: 2,
+      resource: {},
+      accepted: {},
+      payload: {},
+    });
+
+    const request = new NextRequest(
+      `http://localhost/api/skills/${id}/versions/${version}/archive`,
+      { headers: { "payment-signature": "encoded-base-payment" } }
+    );
+    const res = await getVersionArchive(request, {
+      params: Promise.resolve({ id, version }),
+    });
+
+    expect(res.status).toBe(404);
+    expect(dbQuery).toHaveBeenCalledTimes(1);
+    expect(mockDecodePaymentHeader).not.toHaveBeenCalled();
+    expect(mockRelayBaseX402Purchase).not.toHaveBeenCalled();
+  });
+
+  it("serves the selected version and its payment receipt from one lookup", async () => {
+    const id = BASE_USDC_SKILL_ID;
+    const selected = {
+      ...BASE_USDC_SKILL,
+      version: 2,
+      version_id: "a0c772e1-b65b-4372-b71d-6c6239135250",
+      content: "# Pinned v2",
+      storage_backend: "inline",
+      files: null,
+      tree_hash: "b".repeat(64),
+    };
+    const dbQuery = vi
+      .fn()
+      .mockResolvedValueOnce([selected])
+      .mockResolvedValue([]);
+    mockSql.mockReturnValue(dbQuery);
+    mockDecodePaymentHeader.mockReturnValue({
+      x402Version: 2,
+      resource: {},
+      accepted: {},
+      payload: {},
+    });
+    const request = new NextRequest(
+      `http://localhost/api/skills/${id}/versions/2/archive`,
+      { headers: { "payment-signature": "encoded-base-payment" } }
+    );
+    const res = await getVersionArchive(request, {
+      params: Promise.resolve({ id, version: "2" }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(dbQuery.mock.calls[0].slice(1)).toEqual([id, 2]);
+    expect(mockRelayBaseX402Purchase).toHaveBeenCalledTimes(1);
+    expect(res.headers.get("PAYMENT-RESPONSE")).toBe(
+      "encoded-payment-response"
+    );
+    expect(res.headers.get("X-AgentVouch-Skill-Version")).toBe("2");
+    expect(
+      Buffer.from(await res.arrayBuffer()).includes(selected.content)
+    ).toBe(true);
+    expect(dbQuery.mock.calls.at(-1)?.slice(1, 5)).toEqual([
+      id,
+      selected.version_id,
+      2,
+      "archive",
+    ]);
   });
 
   it("settles a Base EIP-3009 x402 payment before serving raw content", async () => {

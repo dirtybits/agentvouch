@@ -114,12 +114,13 @@ The manifest digests are the output of step 1, so the tree hash can be computed 
    - Compute the tree hash from the manifest digests. Compare it with `tree_hash`.
    - Stop if either check fails.
 4. Record the checked tree hash with the install. The CLI writes it to `<path>.agentvouch.json` with `tree_hash_algorithm` and `tree_hash_verified_at`.
-5. **An older version:** download `/api/skills/{id}/versions/{version}/archive`, and compare with the `tree_hash` of that entry in the `versions` list of `GET /api/skills/{id}`. The response also carries `X-AgentVouch-Tree-Hash` and `X-AgentVouch-Skill-Version` headers. Do not use those headers as the expected value, because they arrive with the bytes they describe.
+5. **For an older version**, download `/api/skills/{id}/versions/{version}/archive`. Use the `tree_hash` for that version in the `versions` list from `GET /api/skills/{id}`. The server returns 404 for a missing version before it processes a payment. A successful response carries `X-AgentVouch-Skill-Version`. It includes `X-AgentVouch-Tree-Hash` only when the stored hash has the required format. Check the bytes against the separate version record because the response headers arrive with the archive.
 
 The `agentvouch` CLI runs steps 1 to 4 on every install and update of a skill that AgentVouch stores:
 
-- It stops before it downloads or pays if the skill has no published `tree_hash`, or (for one file) no manifest entry for that file.
-- If a check fails after the download, it re-reads the skill once, because a new version may have been published during the download. Then it stops without writing anything.
+- It stops before it downloads or pays if `tree_hash` is missing or malformed. For a single file, it also checks that the manifest includes the file and agrees with the tree hash.
+- On a hash mismatch, it reads the skill record once more in case the publisher released a new version during download. If verification still fails, it leaves the installation unchanged.
+- When updating a folder, it checks the existing files against the previous install record. It stages the replacement separately and checks its tree hash on disk. Replacing the whole folder removes retired files. The CLI refuses to overwrite local edits or an unrelated nonempty folder, even with `--force`.
 - Chain-only skills (ids that start with `chain-`) are not stored by AgentVouch and have no tree hash, so the CLI cannot check them.
 
 Note: `/raw` serves `SKILL.md` from `skill_versions.content` for every storage type. The stored tree must therefore hold the same `SKILL.md` bytes. The sweep below checks this.

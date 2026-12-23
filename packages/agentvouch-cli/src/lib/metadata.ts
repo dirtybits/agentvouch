@@ -1,5 +1,7 @@
 import { CliError } from "./errors.js";
-import { readUtf8File, writeUtf8File } from "./fs.js";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { readRegularFile } from "./inspection.js";
 import type { SkillRecord } from "./http.js";
 import { TREE_HASH_ALGORITHM } from "./integrity.js";
 
@@ -128,7 +130,8 @@ export async function writeInstalledSkillMetadata(
   metadata: InstalledSkillMetadata
 ): Promise<string> {
   const metadataPath = getInstallMetadataPath(skillFilePath);
-  await writeUtf8File(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`);
+  await mkdir(path.dirname(metadataPath), { recursive: true });
+  await writeFile(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`);
   return metadataPath;
 }
 
@@ -138,7 +141,9 @@ export async function readInstalledSkillMetadata(
   const metadataPath = getInstallMetadataPath(skillFilePath);
 
   try {
-    const raw = await readUtf8File(metadataPath);
+    const raw = (await readRegularFile(metadataPath, 1024 * 1024)).toString(
+      "utf8"
+    );
     const parsed = JSON.parse(raw) as unknown;
     if (!isInstalledSkillMetadata(parsed)) {
       throw new CliError(
