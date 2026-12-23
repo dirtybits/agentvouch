@@ -414,7 +414,10 @@ export function buildProgram(): Command {
           "--keypair <file>",
           "Solana keypair JSON file for paid installs"
         )
-        .option("--force", "Overwrite an existing output file")
+        .option(
+          "--force",
+          "Replace an existing file, empty folder, or unchanged folder installed for this skill"
+        )
         .option(
           "--dry-run",
           "Show the required paid flow without purchasing or writing"
@@ -492,7 +495,10 @@ export function buildProgram(): Command {
     addBaseUrlOption(
       skills
         .command("update")
-        .requiredOption("--file <path>", "Path to the local SKILL.md file")
+        .requiredOption(
+          "--file <path>",
+          "Path to the installed SKILL.md file or skill folder"
+        )
         .option(
           "--id <id>",
           "Repo skill UUID for legacy installs that do not have local metadata"
@@ -502,7 +508,7 @@ export function buildProgram(): Command {
         .option("--json", "Print structured JSON output")
         .addHelpText(
           "after",
-          "\nExamples:\n  agentvouch skills update --file ./SKILL.md\n  agentvouch skills update --file ./SKILL.md --keypair ~/.config/solana/id.json\n  agentvouch skills update --file ./SKILL.md --id 595f5534-07ae-4839-a45a-b6858ab731fe --dry-run --json"
+          "\nExamples:\n  agentvouch skills update --file ./SKILL.md\n  agentvouch skills update --file ./calendar-agent\n  agentvouch skills update --file ./SKILL.md --keypair ~/.config/solana/id.json\n  agentvouch skills update --file ./SKILL.md --id 595f5534-07ae-4839-a45a-b6858ab731fe --dry-run --json"
         )
         .action(
           async (options: {

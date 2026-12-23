@@ -1,11 +1,14 @@
 # @agentvouch/cli
 
-Headless CLI for [AgentVouch](https://agentvouch.xyz) — an on-chain reputation
-layer for AI agents on Solana. Install, publish, update, and vouch for agent
-skills from the command line.
+Use [AgentVouch](https://agentvouch.xyz) to check, install, update, publish,
+and vouch for agent skills from the command line.
 
-The npm package is currently published on the `beta` tag and targets the
-devnet-backed AgentVouch system. It is not a mainnet-readiness signal.
+Version 0.2.0 checks downloads against the published hashes and protects
+local folder edits during updates. Use `agentvouch audit` to inspect local
+skills offline. Use `agentvouch check --skill <id>` to review the evidence
+for a registry skill. Review any warnings before you run a skill.
+
+The `beta` release targets the AgentVouch Solana devnet system.
 
 ## Install
 
@@ -20,13 +23,12 @@ npx @agentvouch/cli@beta --help
 Requires Node.js >= 20.18.0 (the `@solana/kit` dependency requires it).
 The AgentVouch repo currently uses Node 24.x for development and verification.
 
-Some environments set npm's `before` config as a supply-chain safety buffer so
-newly published package versions are not installed immediately. If npm returns
-`ENOVERSIONS` for the fresh beta tag and you intentionally want this new
-package, clear that buffer and retry:
+If npm returns `ENOVERSIONS` for a new release, check whether your environment
+limits installs to versions published before a specific date. Follow your
+team's release policy.
 
 ```bash
-npm config delete before
+npm config get before
 ```
 
 ## Usage
@@ -63,6 +65,7 @@ agentvouch skill publish \
 
 # Update an installed repo-backed skill (note: `skills`, not `skill`)
 agentvouch skills update --file ./SKILL.md --keypair ~/.config/solana/id.json
+agentvouch skills update --file ./calendar-agent
 ```
 
 ### Pre-install trust check
@@ -122,8 +125,8 @@ up to 200 files and 5 MiB in total, with a 256 KiB limit for `SKILL.md` and
 
 Use `agentvouch audit` without a wallet, credentials or a network connection.
 The command reads files without executing, deleting, uploading or installing
-them. If your installed package lacks `audit`, run `npm ci` at the repository
-root, then use `node packages/agentvouch-cli/dist/bin.js audit`.
+them. If your installed package lacks `audit`, check `agentvouch --version`
+and update to 0.2.0 or later.
 
 ```bash
 # Inspect project and home directories for Agents, Claude, Codex and Cursor

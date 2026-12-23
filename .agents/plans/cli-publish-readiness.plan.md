@@ -16,7 +16,7 @@ todos:
     status: pending
   - id: tree-install-cleanup
     content: Make tree installs and updates with `--force` remove stale files safely.
-    status: pending
+    status: completed
   - id: network-config
     content: Make devnet program, CAIP-2 network, and USDC mint assumptions explicit and fail closed on unsupported networks.
     status: pending
@@ -25,7 +25,7 @@ todos:
     status: pending
   - id: verify-release
     content: Run typecheck, tests, build, npm dry-run, packed install smoke tests, and core command smoke tests before publishing.
-    status: pending
+    status: completed
 isProject: true
 ---
 
@@ -192,3 +192,6 @@ Release acceptance criteria:
 - Assumption: `@agentvouch/protocol` only needs a public package if the CLI cannot cleanly bundle or inline the small protocol surface it uses.
 - Blocker: if the on-chain program does not expose a safe update path for existing listings, the CLI must refuse mismatched existing PDAs instead of attempting a relist.
 - Blocker: if `/api/skills` does not currently accept `mode=fast` or page-size query params, update the web API first or make the CLI flags no-ops only after documenting that behavior in tests.
+- 2026-12-23 UTC (`tree-install-cleanup`, `verify-release`, 0.2.0). The owner authorized an npm release. PR #274 verified replacement of a managed folder, removal of retired files, rollback on metadata failure, and preservation of local edits. The CLI builds the replacement beside the target and uses separate renames for the folder and install metadata. Dry runs leave local files unchanged.
+  - The 0.2.0 candidate passed TypeScript, 242 CLI tests, the CLI build, workspace and tarball publishing dry runs, and installation in a clean directory without workspace links. The eight files in the tarball exclude tests, source maps, and TypeScript implementation files. The package bundles the protocol code.
+  - Verified help, version, public skill list and inspect, file and folder install, updates, offline audit, check, and both publish and listing dry runs. The list command used its default page size because the CLI has no `--page-size` flag. A local fixture used a cached heuristic review because the test server has no AI gateway credentials. The CLI blocked that result with `--require-scan`. A disposable identity and local fixture kept the listing test offline. No transactions or model calls completed. These checks covered the candidate before registry publication.
