@@ -10,7 +10,13 @@ import {
   MIRROR_MAX_SKILL_TREE_FILES,
 } from "@/lib/skillDraft";
 
-type TreeCaps = { maxFiles: number; maxBytes: number };
+export type TreeCaps = { maxFiles: number; maxBytes: number };
+
+/** Limits for new uploads (author publish and new versions). */
+const UPLOAD_CAPS: TreeCaps = {
+  maxFiles: MAX_SKILL_TREE_FILES,
+  maxBytes: MAX_SKILL_TREE_BYTES,
+};
 
 export type SkillStorageBackend = "blob" | "inline";
 
@@ -216,10 +222,7 @@ function isExecutablePath(filePath: string, content: Buffer): boolean {
 
 export function normalizeSkillTreeFiles(
   files: SkillTreeInputFile[],
-  caps: TreeCaps = {
-    maxFiles: MAX_SKILL_TREE_FILES,
-    maxBytes: MAX_SKILL_TREE_BYTES,
-  }
+  caps: TreeCaps = UPLOAD_CAPS
 ): Array<SkillTreeInputFile & { path: string; bytes: Buffer }> {
   if (files.length === 0) {
     throw new Error("Skill tree must include SKILL.md");
@@ -448,7 +451,10 @@ function isZeroBlock(block: Buffer): boolean {
   return block.every((byte) => byte === 0);
 }
 
-export function ingestTarArchive(bytes: Buffer): SkillTreeInputFile[] {
+export function ingestTarArchive(
+  bytes: Buffer,
+  caps: TreeCaps = UPLOAD_CAPS
+): SkillTreeInputFile[] {
   const files: SkillTreeInputFile[] = [];
   let offset = 0;
   let totalBytes = 0;
@@ -478,14 +484,12 @@ export function ingestTarArchive(bytes: Buffer): SkillTreeInputFile[] {
       );
     }
     totalBytes += size;
-    if (files.length + 1 > MAX_SKILL_TREE_FILES) {
-      throw new Error(
-        `Skill tree exceeds cap of ${MAX_SKILL_TREE_FILES} files`
-      );
+    if (files.length + 1 > caps.maxFiles) {
+      throw new Error(`Skill tree exceeds cap of ${caps.maxFiles} files`);
     }
-    if (totalBytes > MAX_SKILL_TREE_BYTES) {
+    if (totalBytes > caps.maxBytes) {
       throw new Error(
-        `Skill tree is ${totalBytes} bytes, exceeds cap of ${MAX_SKILL_TREE_BYTES} bytes`
+        `Skill tree is ${totalBytes} bytes, exceeds cap of ${caps.maxBytes} bytes`
       );
     }
     if (offset + size > bytes.byteLength) {
@@ -548,6 +552,13 @@ const MIRROR_CAPS: TreeCaps = {
   maxFiles: MIRROR_MAX_SKILL_TREE_FILES,
   maxBytes: MIRROR_MAX_SKILL_TREE_BYTES,
 };
+
+/**
+ * Stored trees were checked when they were written, against the upload limits
+ * or the larger mirror limits. Read them with the larger limits, so a mirrored
+ * tree above the upload limits stays readable by /raw?path= and /zip.
+ */
+export const STORED_TREE_READ_CAPS: TreeCaps = MIRROR_CAPS;
 
 export function prepareSkillTreeForMirror(
   files: SkillTreeInputFile[]
@@ -617,7 +628,10 @@ export async function getFilesForVersion(
   }
 
   const archive = await buildArchiveForVersion(version);
-  const files = normalizeSkillTreeFiles(ingestTarArchive(archive));
+  const files = normalizeSkillTreeFiles(
+    ingestTarArchive(archive, STORED_TREE_READ_CAPS),
+    STORED_TREE_READ_CAPS
+  );
   return files.map((file) => ({
     path: file.path,
     bytes: file.bytes,
@@ -647,7 +661,10 @@ export async function getFileForVersion(
   }
 
   const archive = await buildArchiveForVersion(version);
-  const files = normalizeSkillTreeFiles(ingestTarArchive(archive));
+  const files = normalizeSkillTreeFiles(
+    ingestTarArchive(archive, STORED_TREE_READ_CAPS),
+    STORED_TREE_READ_CAPS
+  );
   const match = files.find((file) => file.path === filePath);
   if (!match) throw new Error(`Skill file not found: ${filePath}`);
   return {
